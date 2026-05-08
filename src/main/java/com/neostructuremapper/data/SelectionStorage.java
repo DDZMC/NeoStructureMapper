@@ -1,0 +1,145 @@
+package com.neostructuremapper.data;
+
+import com.google.gson.JsonParser;
+import com.neostructuremapper.NeoStructureMapper;
+import com.neostructuremapper.network.payload.SyncSelectionsPayload;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+public final class SelectionStorage {
+    private static final Map<String, SelectionDatabase> DATABASES = new HashMap<>();
+
+    private SelectionStorage() {
+    }
+
+    public static SelectionDatabase database(ServerLevel level) {
+        String key = dimensionKey(level);
+        return DATABASES.computeIfAbsent(key, ignored -> load(level));
+    }
+
+    public static MainSelection addMainSelection(ServerLevel level, ServerPlayer player, SelectionBounds bounds) {
+        SelectionDatabase database = database(level);
+        MainSelection selection = database.add(dimensionKey(level), bounds);
+        refreshBlocks(level, selection);
+        save(level);
+        syncAll(level);
+        player.displayClientMessage(Component.literal("已创建主选区 #" + selection.id + "（" + selection.blocks.size() + " 个非空气方块）"), true);
+        return selection;
+    }
+
+    public static boolean deleteMainSelectionAt(ServerLevel level, ServerPlayer player, BlockPos pos) {
+        SelectionDatabase database = database(level);
+        boolean removed = database.removeContaining(pos);
+        if (removed) {
+            save(level);
+            syncAll(level);
+            player.displayClientMessage(Component.literal("已删除准星指向的主选区"), true);
+        }
+        return removed;
+    }
+
+    public static void saveAndSync(ServerLevel level) {
+        save(level);
+        syncAll(level);
+    }
+
+    public static void refreshBlocks(ServerLevel level, MainSelection selection) {
+        selection.blocks.clear();
+        BlockPos.betweenClosedStream(
+                selection.bounds.minX(), selection.bounds.minY(), selection.bounds.minZ(),
+                selection.bounds.maxX(), selection.bounds.maxY(), selection.bounds.maxZ()
+        ).forEach(pos -> {
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir()) {
+                return;
+            }
+            String key = PositionKey.of(pos);
+            SavedBlock block = new SavedBlock(
+                    key,
+                    BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
+                    state.toString(),
+                    SelectionAlgorithms.blockColor(state, level, pos)
+            );
+            BlockEntity blockEntity = level.getBlockEntity(pos);
+            if (blockEntity instanceof Container container) {
+                Map<String, Integer> counts = new HashMap<>();
+                for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                    ItemStack stack = container.getItem(slot);
+                    if (!stack.isEmpty()) {
+                        String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                        counts.merge(itemId, stack.getCount(), Integer::sum);
+                    }
+                }
+                counts.forEach((itemId, count) -> block.inventory.add(new InventoryEntry(itemId, count)));
+            }
+            selection.blocks.put(key, block);
+        });
+    }
+
+    public static void sync(ServerPlayer player) {
+        SelectionDatabase database = database(player.serverLevel());
+        PacketDistributor.sendToPlayer(player, new SyncSelectionsPayload(DiagramDataCodec.databaseToJson(database)));
+    }
+
+    public static void syncAll(ServerLevel level) {
+        SelectionDatabase database = database(level);
+        SyncSelectionsPayload payload = new SyncSelectionsPayload(DiagramDataCodec.databaseToJson(database));
+        for (ServerPlayer player : level.players()) {
+            PacketDistributor.sendToPlayer(player, payload);
+        }
+    }
+
+    public static Path exportDirectory() {
+        return FMLPaths.GAMEDIR.get().resolve("expstrsch");
+    }
+
+    public static Path pathFor(ServerLevel level) {
+        String safe = dimensionKey(level).replace(':', '_').replace('/', '_').replace('\\', '_');
+        return exportDirectory().resolve("selections-" + safe + ".json");
+    }
+
+    public static String dimensionKey(ServerLevel level) {
+        return level.dimension().location().toString();
+    }
+
+    private static SelectionDatabase load(ServerLevel level) {
+        Path path = pathFor(level);
+        if (!Files.exists(path)) {
+            return new SelectionDatabase();
+        }
+        try {
+            String json = Files.readString(path, StandardCharsets.UTF_8);
+            JsonParser.parseString(json);
+            return DiagramDataCodec.databaseFromJson(json);
+        } catch (RuntimeException | IOException ex) {
+            NeoStructureMapper.LOGGER.error("Failed to load selection database {}", path, ex);
+            return new SelectionDatabase();
+        }
+    }
+
+    private static void save(ServerLevel level) {
+        Path path = pathFor(level);
+        try {
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, DiagramDataCodec.databaseToJson(database(level)), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            NeoStructureMapper.LOGGER.error("Failed to save selection database {}", path, ex);
+        }
+    }
+
+}

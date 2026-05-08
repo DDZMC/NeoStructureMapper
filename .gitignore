@@ -1,0 +1,14 @@
+.gradle/
+build/
+run/
+run-data/
+repo/
+local-maven/
+out/
+*.log
+*.tmp
+*.bak
+/.idea/
+/.vscode/
+*.iml
+expstrsch/

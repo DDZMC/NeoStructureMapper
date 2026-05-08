@@ -1,0 +1,9 @@
+{
+  "itemGroup.neostructuremapper": "Neo Structure Mapper",
+  "item.neostructuremapper.selection_wand": "Selection Wand",
+  "item.neostructuremapper.structure_diagram": "Structure Diagram",
+  "item.neostructuremapper.portable_diagram": "Portable Diagram",
+  "block.neostructuremapper.structure_diagram": "Structure Diagram",
+  "screen.neostructuremapper.diagram": "Structure Diagram",
+  "screen.neostructuremapper.import": "Import ESS"
+}

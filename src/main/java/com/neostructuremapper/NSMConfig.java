@@ -1,0 +1,33 @@
+package com.neostructuremapper;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+public final class NSMConfig {
+    public static final ModConfigSpec SPEC;
+    public static final ModConfigSpec.IntValue NOTE_PREVIEW_CHARACTERS;
+    public static final ModConfigSpec.IntValue CONTENT_PREVIEW_ITEMS;
+    public static final ModConfigSpec.IntValue PNG_CONTENT_ITEMS;
+    public static final ModConfigSpec.DoubleValue ONION_TRANSPARENCY;
+    public static final ModConfigSpec.EnumValue<PngMode> PNG_MODE;
+
+    static {
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        builder.push("diagram");
+        NOTE_PREVIEW_CHARACTERS = builder.comment("Maximum note characters shown in hover previews.").defineInRange("notePreviewCharacters", 25, 1, 512);
+        CONTENT_PREVIEW_ITEMS = builder.comment("Maximum inventory item types shown in hover previews.").defineInRange("contentPreviewItems", 5, 1, 64);
+        PNG_CONTENT_ITEMS = builder.comment("Maximum inventory item types shown in PNG annotations.").defineInRange("pngContentItems", 64, 1, 256);
+        ONION_TRANSPARENCY = builder.comment("Alpha used for peeled and transparent model layers.").defineInRange("onionTransparency", 0.35D, 0.05D, 0.95D);
+        PNG_MODE = builder.comment("PNG export rendering mode.").defineEnum("pngMode", PngMode.SOLID);
+        builder.pop();
+        SPEC = builder.build();
+    }
+
+    private NSMConfig() {
+    }
+
+    public enum PngMode {
+        SOLID,
+        NOTED,
+        ONION
+    }
+}

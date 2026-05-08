@@ -1,0 +1,9 @@
+{
+  "itemGroup.neostructuremapper": "Neo 结构图解",
+  "item.neostructuremapper.selection_wand": "框选笔",
+  "item.neostructuremapper.structure_diagram": "结构图解",
+  "item.neostructuremapper.portable_diagram": "便携图解",
+  "block.neostructuremapper.structure_diagram": "结构图解",
+  "screen.neostructuremapper.diagram": "结构图解",
+  "screen.neostructuremapper.import": "导入 ESS"
+}

@@ -1,0 +1,115 @@
+package com.neostructuremapper.data;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+
+public final class MainSelection {
+    public int id;
+    public String name;
+    public String dimension;
+    public SelectionBounds bounds;
+    public int nextSubId = 1;
+    public final List<SubSelection> subSelections = new ArrayList<>();
+    public final Map<String, BlockAnnotation> annotations = new LinkedHashMap<>();
+    public final Map<String, SavedBlock> blocks = new LinkedHashMap<>();
+
+    public MainSelection(int id, String name, String dimension, SelectionBounds bounds) {
+        this.id = id;
+        this.name = name;
+        this.dimension = dimension;
+        this.bounds = bounds;
+    }
+
+    public String displayName() {
+        return name == null || name.isBlank() ? "#" + id : name;
+    }
+
+    public BlockAnnotation annotationFor(String pos) {
+        return annotations.computeIfAbsent(pos, BlockAnnotation::new);
+    }
+
+    public BlockAnnotation annotationFor(BlockPos pos) {
+        return annotationFor(PositionKey.of(pos));
+    }
+
+    public void putAnnotation(BlockAnnotation annotation) {
+        if (annotation.hasVisibleContent()) {
+            annotations.put(annotation.pos, annotation);
+        } else {
+            annotations.remove(annotation.pos);
+        }
+    }
+
+    public SubSelection addOrMergeSubSelection(SelectionBounds newBounds, int colorIndex, int colorArgb) {
+        for (SubSelection existing : subSelections) {
+            if (existing.colorIndex == colorIndex && existing.bounds.intersectsStrict(newBounds)) {
+                existing.bounds = existing.bounds.union(newBounds);
+                return existing;
+            }
+        }
+        int id = nextSubId++;
+        SubSelection created = new SubSelection(id, "子选区 #" + id, newBounds, colorIndex, colorArgb);
+        subSelections.add(created);
+        return created;
+    }
+
+    public JsonObject toJson() {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", id);
+        json.addProperty("name", name);
+        json.addProperty("dimension", dimension);
+        json.add("bounds", bounds.toJson());
+        json.addProperty("nextSubId", nextSubId);
+        JsonArray subArray = new JsonArray();
+        for (SubSelection subSelection : subSelections) {
+            subArray.add(subSelection.toJson());
+        }
+        json.add("subSelections", subArray);
+        JsonArray noteArray = new JsonArray();
+        for (BlockAnnotation annotation : annotations.values()) {
+            noteArray.add(annotation.toJson());
+        }
+        json.add("annotations", noteArray);
+        JsonArray blockArray = new JsonArray();
+        for (SavedBlock block : blocks.values()) {
+            blockArray.add(block.toJson());
+        }
+        json.add("blocks", blockArray);
+        return json;
+    }
+
+    public static MainSelection fromJson(JsonObject json) {
+        MainSelection selection = new MainSelection(
+                json.get("id").getAsInt(),
+                json.get("name").getAsString(),
+                json.get("dimension").getAsString(),
+                SelectionBounds.fromJson(json.getAsJsonObject("bounds"))
+        );
+        if (json.has("nextSubId")) {
+            selection.nextSubId = json.get("nextSubId").getAsInt();
+        }
+        if (json.has("subSelections") && json.get("subSelections").isJsonArray()) {
+            for (var element : json.getAsJsonArray("subSelections")) {
+                selection.subSelections.add(SubSelection.fromJson(element.getAsJsonObject()));
+            }
+        }
+        if (json.has("annotations") && json.get("annotations").isJsonArray()) {
+            for (var element : json.getAsJsonArray("annotations")) {
+                BlockAnnotation annotation = BlockAnnotation.fromJson(element.getAsJsonObject());
+                selection.annotations.put(annotation.pos, annotation);
+            }
+        }
+        if (json.has("blocks") && json.get("blocks").isJsonArray()) {
+            for (var element : json.getAsJsonArray("blocks")) {
+                SavedBlock block = SavedBlock.fromJson(element.getAsJsonObject());
+                selection.blocks.put(block.pos, block);
+            }
+        }
+        return selection;
+    }
+}
