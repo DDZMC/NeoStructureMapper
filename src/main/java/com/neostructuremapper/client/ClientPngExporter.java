@@ -29,7 +29,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.ClientHooks;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 
 public final class ClientPngExporter {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
@@ -55,13 +57,20 @@ public final class ClientPngExporter {
         RenderTarget mainTarget = minecraft.getMainRenderTarget();
         TextureTarget target = new TextureTarget(width, height, true, Minecraft.ON_OSX);
         boolean projectionBackedUp = false;
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        boolean modelViewPushed = false;
         try {
             target.setClearColor(0.93F, 0.87F, 0.74F, 1.0F);
             target.clear(Minecraft.ON_OSX);
             target.bindWrite(true);
             RenderSystem.backupProjectionMatrix();
             projectionBackedUp = true;
-            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0.0F, width, height, 0.0F, 1000.0F, 3000.0F), VertexSorting.ORTHOGRAPHIC_Z);
+            float farPlane = ClientHooks.getGuiFarPlane();
+            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0.0F, width, height, 0.0F, 1000.0F, farPlane), VertexSorting.ORTHOGRAPHIC_Z);
+            modelView.pushMatrix();
+            modelViewPushed = true;
+            modelView.translation(0.0F, 0.0F, 10000.0F - farPlane);
+            RenderSystem.applyModelViewMatrix();
             RenderSystem.viewport(0, 0, width, height);
             GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
             drawBlueprintBackground(graphics, width, height);
@@ -78,6 +87,10 @@ public final class ClientPngExporter {
                 image.writeToFile(path);
             }
         } finally {
+            if (modelViewPushed) {
+                modelView.popMatrix();
+                RenderSystem.applyModelViewMatrix();
+            }
             if (projectionBackedUp) {
                 RenderSystem.restoreProjectionMatrix();
             }

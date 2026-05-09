@@ -56,6 +56,14 @@ public final class ImportEssScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
+    public void renderTransparentBackground(GuiGraphics graphics) {
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int panelX = width / 2 - 180;
         int panelY = 36;

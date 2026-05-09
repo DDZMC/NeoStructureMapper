@@ -2,6 +2,7 @@ package com.neostructuremapper.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.data.MainSelection;
@@ -16,6 +17,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -84,8 +86,8 @@ public final class ClientSceneRenderer {
             float x = pos.getX() + 0.5F - boundsCenterX;
             float y = pos.getY() + 0.5F - boundsCenterY;
             float z = pos.getZ() + 0.5F - boundsCenterZ;
-            float rx = x * cosY - z * sinY;
-            float rz = x * sinY + z * cosY;
+            float rx = x * cosY + z * sinY;
+            float rz = -x * sinY + z * cosY;
             float ry = y * cosP - rz * sinP;
             float depth = y * sinP + rz * cosP;
             int sx = Math.round(centerX + rx * scale);
@@ -107,6 +109,10 @@ public final class ClientSceneRenderer {
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor) {
         render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, shellDepths(blocks), scissor);
+    }
+
+    public static int pickRadius(SelectionBounds bounds, int areaW, int areaH, float zoom) {
+        return Math.max(10, Math.round(scale(bounds, areaW, areaH, zoom) * 0.62F));
     }
 
     private static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, Map<String, Integer> depths, boolean scissor) {
@@ -137,31 +143,100 @@ public final class ClientSceneRenderer {
         for (SceneBlock block : blocks) {
             int depth = depths.getOrDefault(block.block.pos, 0);
             float alpha = Math.max(0.0F, Math.min(1.0F, alphaProvider.alpha(block, depth, maxDepth)));
-            if (alpha <= 0.01F) {
-                continue;
+            if (alpha >= 0.999F) {
+                renderBlock(graphics, minecraft, pose, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, 1.0F);
             }
-            pose.pushPose();
-            BlockPos pos = block.block.blockPos();
-            pose.translate(pos.getX() - boundsCenterX, pos.getY() - boundsCenterY, pos.getZ() - boundsCenterZ);
-            if (highlightedKey != null && highlightedKey.equals(block.block.pos)) {
-                pose.translate(-0.025F, -0.025F, -0.025F);
-                pose.scale(1.05F, 1.05F, 1.05F);
-            }
-            if (alpha < 1.0F) {
-                RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
-                minecraft.getBlockRenderer().renderSingleBlock(block.block.blockState(), pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, net.neoforged.neoforge.client.model.data.ModelData.EMPTY, RenderType.translucent());
-                RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            } else if (block.block.blockState().getRenderShape() != RenderShape.INVISIBLE) {
-                minecraft.getBlockRenderer().renderSingleBlock(block.block.blockState(), pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-            }
-            pose.popPose();
         }
-        pose.popPose();
         graphics.flush();
+        RenderSystem.depthMask(false);
+        List<SceneBlock> transparent = new ArrayList<>(blocks);
+        transparent.sort((a, b) -> Float.compare(projectDepth(b, bounds, yaw, pitch), projectDepth(a, bounds, yaw, pitch)));
+        for (SceneBlock block : transparent) {
+            int depth = depths.getOrDefault(block.block.pos, 0);
+            float alpha = Math.max(0.0F, Math.min(1.0F, alphaProvider.alpha(block, depth, maxDepth)));
+            if (alpha > 0.01F && alpha < 0.999F) {
+                renderBlock(graphics, minecraft, pose, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, alpha);
+            }
+        }
+        graphics.flush();
+        RenderSystem.depthMask(true);
+        RenderSystem.clear(256, Minecraft.ON_OSX);
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.disableBlend();
+        RenderSystem.disableDepthTest();
+        pose.popPose();
         if (scissor) {
             graphics.disableScissor();
         }
-        RenderSystem.disableDepthTest();
+    }
+
+    private static void renderBlock(GuiGraphics graphics, Minecraft minecraft, PoseStack pose, float boundsCenterX, float boundsCenterY, float boundsCenterZ, String highlightedKey, SceneBlock block, float alpha) {
+        if (block.block.blockState().getRenderShape() == RenderShape.INVISIBLE) {
+            return;
+        }
+        pose.pushPose();
+        BlockPos pos = block.block.blockPos();
+        pose.translate(pos.getX() - boundsCenterX, pos.getY() - boundsCenterY, pos.getZ() - boundsCenterZ);
+        if (highlightedKey != null && highlightedKey.equals(block.block.pos)) {
+            pose.translate(-0.025F, -0.025F, -0.025F);
+            pose.scale(1.05F, 1.05F, 1.05F);
+        }
+        if (alpha < 0.999F) {
+            MultiBufferSource source = renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(RenderType.translucent()), Math.round(alpha * 255.0F));
+            minecraft.getBlockRenderer().renderSingleBlock(block.block.blockState(), pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, net.neoforged.neoforge.client.model.data.ModelData.EMPTY, RenderType.translucent());
+        } else {
+            minecraft.getBlockRenderer().renderSingleBlock(block.block.blockState(), pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+        }
+        pose.popPose();
+    }
+
+    private static float projectDepth(SceneBlock block, SelectionBounds bounds, float yaw, float pitch) {
+        BlockPos pos = block.block.blockPos();
+        float x = pos.getX() + 0.5F - (bounds.minX() + bounds.maxX() + 1) / 2.0F;
+        float y = pos.getY() + 0.5F - (bounds.minY() + bounds.maxY() + 1) / 2.0F;
+        float z = pos.getZ() + 0.5F - (bounds.minZ() + bounds.maxZ() + 1) / 2.0F;
+        double yawRad = Math.toRadians(yaw);
+        double pitchRad = Math.toRadians(pitch);
+        float rz = -x * (float) Math.sin(yawRad) + z * (float) Math.cos(yawRad);
+        return y * (float) Math.sin(pitchRad) + rz * (float) Math.cos(pitchRad);
+    }
+
+    private record AlphaVertexConsumer(VertexConsumer delegate, int alpha) implements VertexConsumer {
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            delegate.addVertex(x, y, z);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+            delegate.setColor(red, green, blue, this.alpha);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            delegate.setUv(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            delegate.setUv1(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            delegate.setUv2(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            delegate.setNormal(x, y, z);
+            return this;
+        }
     }
 
     private static float scale(SelectionBounds bounds, int areaW, int areaH, float zoom) {

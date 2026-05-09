@@ -123,8 +123,16 @@ public final class DiagramScreen extends Screen {
             drawSidePanel(graphics, mouseX, mouseY);
         }
         drawExportMenu(graphics);
-        drawHoverTooltip(graphics, mouseX, mouseY);
         super.render(graphics, mouseX, mouseY, partialTick);
+        drawHoverTooltip(graphics, mouseX, mouseY);
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
+    public void renderTransparentBackground(GuiGraphics graphics) {
     }
 
     @Override
@@ -468,6 +476,9 @@ public final class DiagramScreen extends Screen {
         int tooltipH = 12 + invRows + noteRows + (hasInventory && hasNote ? 7 : 0);
         int x = Math.min(mouseX + 14, width - tooltipW - 8);
         int y = Math.min(mouseY + 14, height - tooltipH - 8);
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, 900.0F);
         graphics.fill(x, y, x + tooltipW, y + tooltipH, 0xF8F4E3C6);
         graphics.renderOutline(x, y, tooltipW, tooltipH, 0xFF7B5A2E);
         int lineY = y + 7;
@@ -482,6 +493,8 @@ public final class DiagramScreen extends Screen {
         if (hasNote) {
             graphics.drawWordWrap(font, annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS.get(), true), x + 8, lineY, tooltipW - 16, 0xFF2F2213);
         }
+        graphics.pose().popPose();
+        graphics.flush();
     }
 
     private void drawInventoryIcons(GuiGraphics graphics, List<InventoryEntry> inventory, int x, int y, int limit) {
@@ -648,7 +661,7 @@ public final class DiagramScreen extends Screen {
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
         List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch);
         projected.sort(Comparator.comparingDouble(ClientSceneRenderer.ProjectedBlock::depth).reversed());
-        int radius = Math.max(8, Math.round(13 * zoom));
+        int radius = ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, zoom);
         for (ClientSceneRenderer.ProjectedBlock block : projected) {
             if (Math.abs(mouseX - block.x()) <= radius && Math.abs(mouseY - block.y()) <= radius) {
                 return block.sceneBlock().block().pos;
