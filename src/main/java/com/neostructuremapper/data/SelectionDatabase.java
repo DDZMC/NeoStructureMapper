@@ -44,6 +44,17 @@ public final class SelectionDatabase {
         return selections.values();
     }
 
+    public SelectionDatabase intersectingView(MainSelection source) {
+        SelectionDatabase view = new SelectionDatabase();
+        view.nextMainId = nextMainId;
+        for (MainSelection candidate : selections.values()) {
+            if (candidate.id == source.id || candidate.bounds.intersectsStrict(source.bounds)) {
+                view.selections.put(candidate.id, candidate);
+            }
+        }
+        return view;
+    }
+
     public JsonObject toJson() {
         JsonObject json = new JsonObject();
         json.addProperty("nextMainId", nextMainId);

@@ -5,6 +5,12 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 
 public final class SavedBlock {
     public String pos;
@@ -22,6 +28,33 @@ public final class SavedBlock {
 
     public BlockPos blockPos() {
         return PositionKey.parse(pos);
+    }
+
+    public BlockState blockState() {
+        ResourceLocation id = ResourceLocation.tryParse(blockId);
+        Block block = id == null ? Blocks.AIR : BuiltInRegistries.BLOCK.get(id);
+        BlockState blockState = block.defaultBlockState();
+        int open = state.indexOf('[');
+        int close = state.lastIndexOf(']');
+        if (open < 0 || close <= open) {
+            return blockState;
+        }
+        String[] properties = state.substring(open + 1, close).split(",");
+        for (String propertyText : properties) {
+            String[] pair = propertyText.split("=", 2);
+            if (pair.length != 2) {
+                continue;
+            }
+            Property<?> property = block.getStateDefinition().getProperty(pair[0]);
+            if (property != null) {
+                blockState = setProperty(blockState, property, pair[1]);
+            }
+        }
+        return blockState;
+    }
+
+    private static <T extends Comparable<T>> BlockState setProperty(BlockState state, Property<T> property, String value) {
+        return property.getValue(value).map(found -> state.setValue(property, found)).orElse(state);
     }
 
     public JsonObject toJson() {

@@ -8,20 +8,25 @@ import com.neostructuremapper.data.GraffitiStroke;
 import com.neostructuremapper.data.InventoryEntry;
 import com.neostructuremapper.data.MainSelection;
 import com.neostructuremapper.data.PositionKey;
+import com.neostructuremapper.data.RichTextDocument;
 import com.neostructuremapper.data.SavedBlock;
 import com.neostructuremapper.data.SelectionAlgorithms;
 import com.neostructuremapper.data.SelectionBounds;
+import com.neostructuremapper.data.SelectionDatabase;
 import com.neostructuremapper.data.SubSelection;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
@@ -29,25 +34,37 @@ public final class DiagramScreen extends Screen {
     private final boolean portable;
     private final int sourceId;
     private final int selectedSlot;
+    private final SelectionDatabase contextDatabase;
     private MainSelection selection;
     private int onionLayer;
     private float zoom = 1.0F;
-    private float rotation;
+    private float yaw = 35.0F;
+    private float pitch = 24.0F;
     private boolean draggingModel;
     private double lastMouseX;
+    private double lastMouseY;
     private String hoveredBlock;
     private String activeBlock;
     private Mode mode = Mode.NOTE;
-    private int selectedColorIndex = 0;
+    private int selectedColorIndex = 15;
+    private boolean currentBold;
+    private boolean currentItalic;
+    private int noteCursor;
     private BlockPos subStart;
     private Tool drawTool = Tool.TEXT;
     private float brushSize = 4.0F;
     private GraffitiStroke activeStroke;
-    private String renamingMain = null;
-    private Integer renamingSub = null;
+    private String renamingMain;
+    private Integer renamingSub;
     private boolean tagExpanded;
     private boolean exportMenu;
 
+    private int windowX;
+    private int windowY;
+    private int windowW;
+    private int windowH;
+    private int toolbarX;
+    private int toolbarY;
     private int modelX;
     private int modelY;
     private int modelW;
@@ -61,57 +78,63 @@ public final class DiagramScreen extends Screen {
     private int noteW;
     private int noteH;
 
-    public DiagramScreen(MainSelection selection, boolean portable, int sourceId, int selectedSlot) {
+    public DiagramScreen(MainSelection selection, String contextJson, boolean portable, int sourceId, int selectedSlot) {
         super(Component.translatable("screen.neostructuremapper.diagram"));
         this.selection = selection;
         this.portable = portable;
         this.sourceId = sourceId;
         this.selectedSlot = selectedSlot;
+        this.contextDatabase = contextJson == null || contextJson.isBlank() ? new SelectionDatabase() : DiagramDataCodec.databaseFromJson(contextJson);
     }
 
     @Override
     protected void init() {
-        modelX = 68;
-        modelY = 44;
-        modelW = activeBlock == null ? width - 112 : Math.max(260, width - 432);
-        modelH = height - 92;
+        windowW = Math.min(width - 36, activeBlock == null ? 940 : 1160);
+        windowH = Math.min(height - 36, 680);
+        windowW = Math.max(640, windowW);
+        windowH = Math.max(420, windowH);
+        windowX = (width - windowW) / 2;
+        windowY = (height - windowH) / 2;
+        toolbarX = windowX + 16;
+        toolbarY = windowY + 54;
+        modelX = windowX + 70;
+        modelY = windowY + 54;
+        modelW = activeBlock == null ? windowW - 94 : Math.max(330, windowW - 430);
+        modelH = windowH - 112;
         sideX = modelX + modelW + 12;
-        sideY = 44;
-        sideW = width - sideX - 24;
-        sideH = height - 68;
+        sideY = modelY;
+        sideW = windowX + windowW - sideX - 16;
+        sideH = modelH;
         noteX = sideX + 14;
         noteY = sideY + 34;
-        noteW = sideW - 78;
-        noteH = Math.max(118, sideH / 2);
+        noteW = Math.max(180, sideW - 78);
+        noteH = Math.max(130, sideH / 2);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(0, 0, width, height, 0xFFEADDBF);
-        drawGrid(graphics);
+        drawWindow(graphics);
         hoveredBlock = findHoveredBlock(mouseX, mouseY);
-        drawToolbar(graphics, mouseX, mouseY);
-        drawExportMenu(graphics);
+        drawToolbar(graphics);
         drawTopBar(graphics);
-        drawModel(graphics, mouseX, mouseY);
+        drawModel(graphics);
         drawFooter(graphics);
         if (activeBlock != null) {
             drawSidePanel(graphics, mouseX, mouseY);
         }
-        if (hoveredBlock != null && activeBlock == null) {
-            drawHoverTooltip(graphics, mouseX, mouseY, hoveredBlock);
-        }
+        drawExportMenu(graphics);
+        drawHoverTooltip(graphics, mouseX, mouseY);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         lastMouseX = mouseX;
+        lastMouseY = mouseY;
         if (handleToolbarClick(mouseX, mouseY)) {
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && inRect(mouseX, mouseY, modelX, 14, modelW, 24)) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && inRect(mouseX, mouseY, modelX, windowY + 16, modelW, 26)) {
             renamingMain = selection.name;
             return true;
         }
@@ -137,13 +160,15 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (draggingModel && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && activeStroke == null) {
-            rotation += (float) (mouseX - lastMouseX) * 0.02F;
-            lastMouseX = mouseX;
-            return true;
-        }
         if (activeBlock != null && activeStroke != null && inRect(mouseX, mouseY, noteX, noteY, noteW, noteH)) {
             activeStroke.points.add(new GraffitiStroke.Point((float) ((mouseX - noteX) / noteW), (float) ((mouseY - noteY) / noteH)));
+            return true;
+        }
+        if (draggingModel && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            yaw += (float) (mouseX - lastMouseX) * 0.55F;
+            pitch = Math.max(-80.0F, Math.min(80.0F, pitch + (float) (mouseY - lastMouseY) * 0.55F));
+            lastMouseX = mouseX;
+            lastMouseY = mouseY;
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -166,40 +191,32 @@ public final class DiagramScreen extends Screen {
             zoom = Math.max(0.35F, Math.min(3.0F, zoom + (float) scrollY * 0.08F));
             return true;
         }
+        if (activeBlock != null && inRect(mouseX, mouseY, noteX + noteW + 18, noteY + 296, 54, 16)) {
+            brushSize = Math.max(1.0F, Math.min(18.0F, brushSize + (float) scrollY));
+            return true;
+        }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && activeBlock != null) {
-            activeBlock = null;
-            renamingSub = null;
-            init();
-            return true;
-        }
         if (renamingMain != null) {
             return handleRenameMainKey(keyCode);
         }
         if (renamingSub != null) {
             return handleRenameSubKey(keyCode);
         }
-        if (activeBlock != null && drawTool == Tool.TEXT) {
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-                BlockAnnotation annotation = activeAnnotation();
-                if (!annotation.note.isEmpty()) {
-                    annotation.note = annotation.note.substring(0, annotation.note.length() - 1);
-                    saveActiveAnnotation();
-                }
-                return true;
-            }
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-                activeAnnotation().note += "\n";
-                saveActiveAnnotation();
-                return true;
-            }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && activeBlock != null) {
+            activeBlock = null;
+            renamingSub = null;
+            init();
+            return true;
+        }
+        if (activeBlock != null && drawTool == Tool.TEXT && handleTextKey(keyCode)) {
+            return true;
         }
         if (keyCode == GLFW.GLFW_KEY_MINUS) {
-            onionLayer = Math.min(SelectionAlgorithms.maxDepth(SelectionAlgorithms.shellDepths(selection.blocks.values())), onionLayer + 1);
+            onionLayer = Math.min(SelectionAlgorithms.maxDepth(SelectionAlgorithms.shellDepths(savedBlocks())), onionLayer + 1);
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_EQUAL) {
@@ -227,7 +244,9 @@ public final class DiagramScreen extends Screen {
             return true;
         }
         if (activeBlock != null && drawTool == Tool.TEXT && !Character.isISOControl(codePoint)) {
-            activeAnnotation().note += codePoint;
+            activeAnnotation().richText.insert(noteCursor, String.valueOf(codePoint), colorName(selectedColorIndex), currentBold, currentItalic);
+            noteCursor++;
+            activeAnnotation().syncPlainText();
             saveActiveAnnotation();
             return true;
         }
@@ -239,31 +258,33 @@ public final class DiagramScreen extends Screen {
         return false;
     }
 
-    private void drawGrid(GuiGraphics graphics) {
-        for (int x = 0; x < width; x += 24) {
-            graphics.vLine(x, 0, height, 0x18A98755);
+    private void drawWindow(GuiGraphics graphics) {
+        graphics.fill(windowX, windowY, windowX + windowW, windowY + windowH, 0xF8EADDBF);
+        graphics.renderOutline(windowX, windowY, windowW, windowH, 0xFF6A4A24);
+        for (int x = windowX + 12; x < windowX + windowW - 12; x += 24) {
+            graphics.vLine(x, windowY + 12, windowY + windowH - 12, 0x18A98755);
         }
-        for (int y = 0; y < height; y += 24) {
-            graphics.hLine(0, width, y, 0x18A98755);
+        for (int y = windowY + 12; y < windowY + windowH - 12; y += 24) {
+            graphics.hLine(windowX + 12, windowX + windowW - 12, y, 0x18A98755);
         }
     }
 
     private void drawTopBar(GuiGraphics graphics) {
-        graphics.fill(modelX, 14, modelX + modelW, 38, 0xF6F4E3C6);
-        graphics.fill(modelX, 38, modelX + modelW, 40, 0xFF7B5A2E);
+        graphics.fill(modelX, windowY + 16, modelX + modelW, windowY + 42, 0xF6F4E3C6);
+        graphics.fill(modelX, windowY + 42, modelX + modelW, windowY + 44, 0xFF7B5A2E);
         String title = renamingMain == null ? selection.displayName() + " (#" + selection.id + ")" : "重命名：" + renamingMain + "_";
-        graphics.drawCenteredString(font, title, modelX + modelW / 2, 22, 0xFF4C3218);
+        graphics.drawCenteredString(font, title, modelX + modelW / 2, windowY + 24, 0xFF4C3218);
     }
 
-    private void drawToolbar(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.fill(14, 44, 58, 178, 0xF6F4E3C6);
-        drawToolButton(graphics, 20, 52, "选", mode == Mode.SELECT);
-        drawToolButton(graphics, 20, 92, "清", mode == Mode.DELETE);
-        drawToolButton(graphics, 20, 132, "导", exportMenu);
+    private void drawToolbar(GuiGraphics graphics) {
+        graphics.fill(toolbarX - 6, toolbarY - 8, toolbarX + 36, toolbarY + 128, 0xF6F4E3C6);
+        drawToolButton(graphics, toolbarX, toolbarY, "选", mode == Mode.SELECT);
+        drawToolButton(graphics, toolbarX, toolbarY + 40, "清", mode == Mode.DELETE);
+        drawToolButton(graphics, toolbarX, toolbarY + 80, "导", exportMenu);
         if (mode == Mode.SELECT) {
             for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
-                int x = 14 + (i % 2) * 22;
-                int y = 190 + (i / 2) * 22;
+                int x = toolbarX - 6 + (i % 2) * 22;
+                int y = toolbarY + 144 + (i / 2) * 22;
                 graphics.fill(x, y, x + 18, y + 18, SelectionAlgorithms.DYE_COLORS[i]);
                 if (i == selectedColorIndex) {
                     graphics.renderOutline(x - 1, y - 1, 20, 20, 0xFF111111);
@@ -283,9 +304,9 @@ public final class DiagramScreen extends Screen {
             return;
         }
         String[] labels = {"便携图解", "ESS 文件", "PNG 图像"};
-        int x = 58;
-        int y = 132;
-        int w = 86;
+        int x = toolbarX + 36;
+        int y = toolbarY + 80;
+        int w = 92;
         graphics.fill(x, y, x + w, y + labels.length * 22 + 6, 0xF8F4E3C6);
         graphics.renderOutline(x, y, w, labels.length * 22 + 6, 0xFF7B5A2E);
         for (int i = 0; i < labels.length; i++) {
@@ -293,67 +314,49 @@ public final class DiagramScreen extends Screen {
         }
     }
 
-    private void drawModel(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.fill(modelX, modelY, modelX + modelW, modelY + modelH, 0xC8F9EED3);
+    private void drawModel(GuiGraphics graphics) {
+        graphics.fill(modelX, modelY, modelX + modelW, modelY + modelH, 0xEAF9EED3);
         graphics.renderOutline(modelX, modelY, modelW, modelH, 0xFF7B5A2E);
-        Map<String, Integer> depths = SelectionAlgorithms.shellDepths(selection.blocks.values());
-        List<ProjectedBlock> projected = projectedBlocks();
-        for (ProjectedBlock block : projected) {
-            int depth = depths.getOrDefault(block.block.pos, 0);
-            if (depth < onionLayer) {
-                drawIsoDiamond(graphics, block, 0x55FFFFFF | (block.block.color & 0x00FFFFFF), false);
-                continue;
-            }
-            if (depth == onionLayer || onionLayer == 0) {
-                drawIsoDiamond(graphics, block, block.block.color, block.block.pos.equals(hoveredBlock) || block.block.pos.equals(activeBlock));
-            }
-        }
+        List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
+        SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
+        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, onionLayer, activeBlock == null ? hoveredBlock : activeBlock);
         for (SubSelection subSelection : selection.subSelections) {
-            drawSubSelectionOverlay(graphics, subSelection);
+            drawBoundsOverlay(graphics, subSelection.bounds, subSelection.colorArgb);
         }
         if (mode == Mode.SELECT && subStart != null && hoveredBlock != null) {
             drawBoundsOverlay(graphics, SelectionBounds.between(subStart, PositionKey.parse(hoveredBlock)), SelectionAlgorithms.dyeColor(selectedColorIndex));
         }
     }
 
-    private void drawIsoDiamond(GuiGraphics graphics, ProjectedBlock projected, int argb, boolean highlight) {
-        int size = Math.max(4, Math.round(8 * zoom));
-        int color = ((argb >>> 24) == 0 ? 0xFF000000 : (argb & 0xFF000000)) | (argb & 0x00FFFFFF);
-        graphics.fill(projected.x - size, projected.y - size / 2, projected.x + size, projected.y + size / 2, color);
-        graphics.renderOutline(projected.x - size, projected.y - size / 2, size * 2, size, highlight ? 0xFFFFFFFF : 0xAA2B2114);
-    }
-
-    private void drawSubSelectionOverlay(GuiGraphics graphics, SubSelection subSelection) {
-        drawBoundsOverlay(graphics, subSelection.bounds, subSelection.colorArgb);
-    }
-
     private void drawBoundsOverlay(GuiGraphics graphics, SelectionBounds bounds, int argb) {
-        List<ProjectedBlock> points = new ArrayList<>();
-        for (ProjectedBlock block : projectedBlocks()) {
-            if (bounds.containsKey(block.block.pos)) {
+        List<ClientSceneRenderer.ProjectedBlock> points = new ArrayList<>();
+        List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
+        SelectionBounds modelBounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
+        for (ClientSceneRenderer.ProjectedBlock block : ClientSceneRenderer.project(blocks, modelBounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch)) {
+            if (bounds.containsKey(block.sceneBlock().block().pos)) {
                 points.add(block);
             }
         }
         if (points.isEmpty()) {
             return;
         }
-        int minX = points.stream().mapToInt(p -> p.x).min().orElse(modelX);
-        int maxX = points.stream().mapToInt(p -> p.x).max().orElse(modelX);
-        int minY = points.stream().mapToInt(p -> p.y).min().orElse(modelY);
-        int maxY = points.stream().mapToInt(p -> p.y).max().orElse(modelY);
-        graphics.renderOutline(minX - 12, minY - 10, maxX - minX + 24, maxY - minY + 20, 0xFF000000 | (argb & 0x00FFFFFF));
+        int minX = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::x).min().orElse(modelX);
+        int maxX = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::x).max().orElse(modelX);
+        int minY = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::y).min().orElse(modelY);
+        int maxY = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::y).max().orElse(modelY);
+        graphics.renderOutline(minX - 12, minY - 12, maxX - minX + 24, maxY - minY + 24, 0xFF000000 | (argb & 0x00FFFFFF));
     }
 
     private void drawFooter(GuiGraphics graphics) {
-        String keys = "左键拖拽旋转 | 滚轮缩放 | -/= 洋葱层级 | 右键方块编辑 | ESC 关闭二级菜单";
-        graphics.fill(modelX, height - 38, modelX + modelW, height - 16, 0xDDF4E3C6);
-        graphics.drawString(font, keys, modelX + 8, height - 31, 0xFF4C3218, false);
+        String keys = "左键拖拽：横向/纵向旋转 | 滚轮缩放 | -/= 洋葱层级 | 右键方块编辑 | ESC 关闭二级菜单";
+        graphics.fill(modelX, windowY + windowH - 40, modelX + modelW, windowY + windowH - 18, 0xDDF4E3C6);
+        graphics.drawString(font, keys, modelX + 8, windowY + windowH - 33, 0xFF4C3218, false);
     }
 
     private void drawSidePanel(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.fill(sideX, sideY, sideX + sideW, sideY + sideH, 0xF8F4E3C6);
         graphics.renderOutline(sideX, sideY, sideW, sideH, 0xFF7B5A2E);
-        graphics.drawString(font, "方块 " + activeBlock, sideX + 12, sideY + 12, 0xFF4C3218, false);
+        graphics.drawString(font, "备注", sideX + 12, sideY + 12, 0xFF4C3218, false);
         graphics.fill(sideX + sideW - 24, sideY + 6, sideX + sideW - 8, sideY + 22, 0xFFE7B6A3);
         graphics.drawCenteredString(font, "X", sideX + sideW - 16, sideY + 10, 0xFF3C1812);
         drawNoteEditor(graphics);
@@ -364,17 +367,15 @@ public final class DiagramScreen extends Screen {
     private void drawNoteEditor(GuiGraphics graphics) {
         graphics.fill(noteX, noteY, noteX + noteW, noteY + noteH, 0xFFFFFAEF);
         graphics.renderOutline(noteX, noteY, noteW, noteH, 0xFF9B7540);
-        BlockAnnotation annotation = activeAnnotation();
-        int color = colorValue(annotation.textColor);
-        int y = noteY + 8;
-        for (String line : SelectionAlgorithms.wrappedLines(annotation.note, Math.max(8, noteW / 7))) {
-            graphics.drawString(font, (annotation.bold ? "§l" : "") + (annotation.italic ? "§o" : "") + line, noteX + 8, y, color, false);
-            y += 11;
+        List<LaidGlyph> glyphs = layoutNote();
+        for (LaidGlyph glyph : glyphs) {
+            graphics.drawString(font, glyph.glyph.component(), glyph.x, glyph.y, glyph.glyph.argb(), false);
         }
         if (drawTool == Tool.TEXT) {
-            graphics.drawString(font, "_", noteX + 8 + (annotation.note.length() % Math.max(8, noteW / 7)) * 6, Math.min(noteY + noteH - 14, y), color, false);
+            CursorPos cursor = cursorPosition(noteCursor);
+            graphics.fill(cursor.x, cursor.y, cursor.x + 1, cursor.y + font.lineHeight, 0xFF111111);
         }
-        for (GraffitiStroke stroke : annotation.graffiti) {
+        for (GraffitiStroke stroke : activeAnnotation().graffiti) {
             for (int i = 1; i < stroke.points.size(); i++) {
                 GraffitiStroke.Point a = stroke.points.get(i - 1);
                 GraffitiStroke.Point b = stroke.points.get(i);
@@ -388,7 +389,7 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawColorAndBrushBar(GuiGraphics graphics) {
-        int x = sideX + sideW - 54;
+        int x = noteX + noteW + 18;
         int y = noteY;
         for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
             graphics.fill(x, y + i * 14, x + 12, y + i * 14 + 12, SelectionAlgorithms.DYE_COLORS[i]);
@@ -397,8 +398,8 @@ public final class DiagramScreen extends Screen {
             }
         }
         int by = y + 234;
-        drawMiniButton(graphics, x - 10, by, 34, 16, "B", activeAnnotation().bold);
-        drawMiniButton(graphics, x - 10, by + 20, 34, 16, "I", activeAnnotation().italic);
+        drawMiniButton(graphics, x - 10, by, 34, 16, "B", currentBold);
+        drawMiniButton(graphics, x - 10, by + 20, 34, 16, "I", currentItalic);
         drawMiniButton(graphics, x - 10, by + 44, 34, 16, "笔", drawTool == Tool.PEN);
         drawMiniButton(graphics, x - 10, by + 64, 34, 16, "擦", drawTool == Tool.ERASER);
         graphics.drawString(font, "粗 " + Math.round(brushSize), x - 12, by + 88, 0xFF4C3218, false);
@@ -414,7 +415,7 @@ public final class DiagramScreen extends Screen {
         int x = sideX + 14;
         int y = noteY + noteH + 18;
         graphics.drawString(font, "子选区标签", x, y - 12, 0xFF4C3218, false);
-        List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(selection, activeBlock);
+        List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(ownerFor(activeBlock), activeBlock);
         if (tags.isEmpty()) {
             graphics.drawString(font, "该方块不在任何子选区内", x, y + 4, 0xFF6B5533, false);
             return;
@@ -427,8 +428,8 @@ public final class DiagramScreen extends Screen {
             String label = renamingSub != null && renamingSub == subSelection.id ? subSelection.name + "_" : subSelection.name + " (#" + subSelection.id + ")";
             graphics.drawString(font, label, x + 6, tagY + 6, 0xFF2F2213, false);
             if (tagExpanded) {
-                drawSubModel(graphics, subSelection, x + 8, tagY + 28, labelW - 16, 80);
-                tagY += 116;
+                drawSubModel(graphics, subSelection, x + 8, tagY + 28, labelW - 16, 82);
+                tagY += 118;
             } else {
                 tagY += 24;
             }
@@ -438,63 +439,101 @@ public final class DiagramScreen extends Screen {
     private void drawSubModel(GuiGraphics graphics, SubSelection subSelection, int x, int y, int w, int h) {
         graphics.fill(x, y, x + w, y + h, 0x66FFFFFF);
         graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
-        for (ProjectedBlock block : projectedBlocks()) {
-            if (subSelection.bounds.containsKey(block.block.pos)) {
-                int px = x + (block.x - modelX) * w / Math.max(1, modelW);
-                int py = y + (block.y - modelY) * h / Math.max(1, modelH);
-                graphics.fill(px - 2, py - 2, px + 3, py + 3, block.block.color);
+        List<ClientSceneRenderer.SceneBlock> blocks = new ArrayList<>();
+        for (ClientSceneRenderer.SceneBlock block : sceneBlocks()) {
+            if (subSelection.bounds.containsKey(block.block().pos)) {
+                blocks.add(block);
             }
+        }
+        ClientSceneRenderer.render(graphics, blocks, subSelection.bounds, x + 2, y + 2, w - 4, h - 4, 0.9F, yaw, pitch, 0, null);
+    }
+
+    private void drawHoverTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (hoveredBlock == null || activeBlock != null) {
+            return;
+        }
+        ClientSceneRenderer.SceneBlock sceneBlock = sceneBlockFor(hoveredBlock);
+        if (sceneBlock == null) {
+            return;
+        }
+        BlockAnnotation annotation = sceneBlock.owner().annotations.get(hoveredBlock);
+        boolean hasInventory = !sceneBlock.block().inventory.isEmpty();
+        boolean hasNote = annotation != null && !annotation.richText.isBlank();
+        if (!hasInventory && !hasNote) {
+            return;
+        }
+        int tooltipW = 220;
+        int invRows = hasInventory ? 22 : 0;
+        int noteRows = hasNote ? Math.max(16, font.wordWrapHeight(annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS.get(), true), tooltipW - 16)) : 0;
+        int tooltipH = 12 + invRows + noteRows + (hasInventory && hasNote ? 7 : 0);
+        int x = Math.min(mouseX + 14, width - tooltipW - 8);
+        int y = Math.min(mouseY + 14, height - tooltipH - 8);
+        graphics.fill(x, y, x + tooltipW, y + tooltipH, 0xF8F4E3C6);
+        graphics.renderOutline(x, y, tooltipW, tooltipH, 0xFF7B5A2E);
+        int lineY = y + 7;
+        if (hasInventory) {
+            drawInventoryIcons(graphics, sceneBlock.block().inventory, x + 8, lineY, NSMConfig.CONTENT_PREVIEW_ITEMS.get());
+            lineY += 22;
+        }
+        if (hasInventory && hasNote) {
+            graphics.hLine(x + 8, x + tooltipW - 8, lineY, 0xFF9B7540);
+            lineY += 6;
+        }
+        if (hasNote) {
+            graphics.drawWordWrap(font, annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS.get(), true), x + 8, lineY, tooltipW - 16, 0xFF2F2213);
         }
     }
 
-    private void drawHoverTooltip(GuiGraphics graphics, int mouseX, int mouseY, String blockKey) {
-        List<Component> lines = new ArrayList<>();
-        SavedBlock block = selection.blocks.get(blockKey);
-        BlockAnnotation annotation = selection.annotations.get(blockKey);
-        if (block != null && !block.inventory.isEmpty()) {
-            lines.add(Component.literal(previewInventory(block.inventory)));
-        }
-        if (annotation != null && !annotation.note.isBlank()) {
-            if (!lines.isEmpty()) {
-                lines.add(Component.literal("────────"));
+    private void drawInventoryIcons(GuiGraphics graphics, List<InventoryEntry> inventory, int x, int y, int limit) {
+        int drawn = 0;
+        for (InventoryEntry entry : inventory) {
+            if (drawn >= limit) {
+                graphics.drawString(font, "…", x + drawn * 38, y + 5, 0xFF2F2213, false);
+                return;
             }
-            lines.add(Component.literal(SelectionAlgorithms.shorten(annotation.note.replace('\n', ' '), NSMConfig.NOTE_PREVIEW_CHARACTERS.get())));
+            ItemStack stack = entry.toStack();
+            if (!stack.isEmpty()) {
+                int iconX = x + drawn * 38;
+                graphics.renderItem(stack, iconX, y);
+                graphics.drawString(font, "x" + entry.count(), iconX + 17, y + 6, 0xFF2F2213, false);
+                drawn++;
+            }
         }
-        if (lines.isEmpty()) {
-            lines.add(Component.literal(blockKey));
-        }
-        graphics.renderComponentTooltip(font, lines, mouseX + 12, mouseY + 12);
     }
 
     private boolean handleToolbarClick(double mouseX, double mouseY) {
         if (exportMenu) {
             String[] actions = {"export_portable", "export_ess", "export_png"};
             for (int i = 0; i < actions.length; i++) {
-                if (inRect(mouseX, mouseY, 58, 132 + i * 22, 86, 22)) {
+                if (inRect(mouseX, mouseY, toolbarX + 36, toolbarY + 80 + i * 22, 92, 22)) {
                     exportMenu = false;
-                    sendSimpleAction(actions[i]);
+                    if ("export_png".equals(actions[i])) {
+                        exportPngClientSide();
+                    } else {
+                        sendSimpleAction(actions[i]);
+                    }
                     return true;
                 }
             }
         }
-        if (inRect(mouseX, mouseY, 20, 52, 28, 28)) {
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY, 28, 28)) {
             mode = mode == Mode.SELECT ? Mode.NOTE : Mode.SELECT;
             exportMenu = false;
             return true;
         }
-        if (inRect(mouseX, mouseY, 20, 92, 28, 28)) {
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY + 40, 28, 28)) {
             mode = mode == Mode.DELETE ? Mode.NOTE : Mode.DELETE;
             exportMenu = false;
             return true;
         }
-        if (inRect(mouseX, mouseY, 20, 132, 28, 28)) {
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY + 80, 28, 28)) {
             exportMenu = !exportMenu;
             return true;
         }
         if (mode == Mode.SELECT) {
             for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
-                int x = 14 + (i % 2) * 22;
-                int y = 190 + (i / 2) * 22;
+                int x = toolbarX - 6 + (i % 2) * 22;
+                int y = toolbarY + 144 + (i / 2) * 22;
                 if (inRect(mouseX, mouseY, x, y, 18, 18)) {
                     selectedColorIndex = i;
                     return true;
@@ -510,25 +549,20 @@ public final class DiagramScreen extends Screen {
             init();
             return true;
         }
-        int colorX = sideX + sideW - 54;
+        int colorX = noteX + noteW + 18;
         for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
             if (inRect(mouseX, mouseY, colorX, noteY + i * 14, 12, 12)) {
                 selectedColorIndex = i;
-                BlockAnnotation annotation = activeAnnotation();
-                annotation.textColor = colorName(i);
-                saveActiveAnnotation();
                 return true;
             }
         }
         int by = noteY + 234;
         if (inRect(mouseX, mouseY, colorX - 10, by, 34, 16)) {
-            activeAnnotation().bold = !activeAnnotation().bold;
-            saveActiveAnnotation();
+            currentBold = !currentBold;
             return true;
         }
         if (inRect(mouseX, mouseY, colorX - 10, by + 20, 34, 16)) {
-            activeAnnotation().italic = !activeAnnotation().italic;
-            saveActiveAnnotation();
+            currentItalic = !currentItalic;
             return true;
         }
         if (inRect(mouseX, mouseY, colorX - 10, by + 44, 34, 16)) {
@@ -539,8 +573,11 @@ public final class DiagramScreen extends Screen {
             drawTool = drawTool == Tool.ERASER ? Tool.TEXT : Tool.ERASER;
             return true;
         }
-        if (drawTool != Tool.TEXT && inRect(mouseX, mouseY, noteX, noteY, noteW, noteH) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            if (drawTool == Tool.ERASER) {
+        if (inRect(mouseX, mouseY, noteX, noteY, noteW, noteH) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (drawTool == Tool.TEXT) {
+                noteCursor = cursorFromMouse(mouseX, mouseY);
+                adoptStyleAtCursor();
+            } else if (drawTool == Tool.ERASER) {
                 activeAnnotation().graffiti.clear();
                 saveActiveAnnotation();
             } else {
@@ -557,7 +594,7 @@ public final class DiagramScreen extends Screen {
         int x = sideX + 14;
         int y = noteY + noteH + 18;
         int tagY = y;
-        for (SubSelection subSelection : SelectionAlgorithms.subSelectionsAt(selection, activeBlock)) {
+        for (SubSelection subSelection : SelectionAlgorithms.subSelectionsAt(ownerFor(activeBlock), activeBlock)) {
             int labelW = Math.min(sideW - 42, 94 + font.width(subSelection.name));
             if (inRect(mouseX, mouseY, x, tagY, labelW, 20)) {
                 if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
@@ -567,7 +604,7 @@ public final class DiagramScreen extends Screen {
                 tagExpanded = !tagExpanded;
                 return true;
             }
-            tagY += tagExpanded ? 116 : 24;
+            tagY += tagExpanded ? 118 : 24;
         }
         return false;
     }
@@ -577,25 +614,28 @@ public final class DiagramScreen extends Screen {
             if (subStart == null) {
                 subStart = PositionKey.parse(blockKey);
             } else {
-                JsonObject json = baseAction();
+                JsonObject json = baseAction(ownerFor(blockKey));
                 json.add("bounds", SelectionBounds.between(subStart, PositionKey.parse(blockKey)).toJson());
                 json.addProperty("colorIndex", selectedColorIndex);
                 PacketDistributor.sendToServer(new DiagramActionPayload("add_sub", DiagramDataCodec.GSON.toJson(json)));
-                selection.addOrMergeSubSelection(SelectionBounds.between(subStart, PositionKey.parse(blockKey)), selectedColorIndex, SelectionAlgorithms.dyeColor(selectedColorIndex));
+                ownerFor(blockKey).addOrMergeSubSelection(SelectionBounds.between(subStart, PositionKey.parse(blockKey)), selectedColorIndex, SelectionAlgorithms.dyeColor(selectedColorIndex));
                 subStart = null;
             }
         } else if (mode == Mode.DELETE) {
-            for (SubSelection subSelection : new ArrayList<>(selection.subSelections)) {
+            MainSelection owner = ownerFor(blockKey);
+            for (SubSelection subSelection : new ArrayList<>(owner.subSelections)) {
                 if (subSelection.bounds.containsKey(blockKey)) {
-                    JsonObject json = baseAction();
+                    JsonObject json = baseAction(owner);
                     json.addProperty("subId", subSelection.id);
                     PacketDistributor.sendToServer(new DiagramActionPayload("delete_sub", DiagramDataCodec.GSON.toJson(json)));
-                    selection.subSelections.remove(subSelection);
+                    owner.subSelections.remove(subSelection);
                     return;
                 }
             }
         } else {
             activeBlock = blockKey;
+            noteCursor = activeAnnotation().richText.length();
+            adoptStyleAtCursor();
             init();
         }
     }
@@ -604,67 +644,219 @@ public final class DiagramScreen extends Screen {
         if (!inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
             return null;
         }
-        List<ProjectedBlock> projected = projectedBlocks();
-        projected.sort(Comparator.comparingInt(p -> -p.y));
-        int radius = Math.max(6, Math.round(10 * zoom));
-        for (ProjectedBlock block : projected) {
-            if (Math.abs(mouseX - block.x) <= radius && Math.abs(mouseY - block.y) <= radius) {
-                return block.block.pos;
+        List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
+        SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
+        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch);
+        projected.sort(Comparator.comparingDouble(ClientSceneRenderer.ProjectedBlock::depth).reversed());
+        int radius = Math.max(8, Math.round(13 * zoom));
+        for (ClientSceneRenderer.ProjectedBlock block : projected) {
+            if (Math.abs(mouseX - block.x()) <= radius && Math.abs(mouseY - block.y()) <= radius) {
+                return block.sceneBlock().block().pos;
             }
         }
         return null;
     }
 
-    private List<ProjectedBlock> projectedBlocks() {
-        List<ProjectedBlock> projected = new ArrayList<>();
-        int centerX = modelX + modelW / 2;
-        int centerY = modelY + modelH / 2 + selection.bounds.sizeY() * 4;
-        float tile = 16F * zoom;
-        for (SavedBlock block : SelectionAlgorithms.sortedForIsometric(selection.blocks.values())) {
-            BlockPos pos = block.blockPos();
-            float x = pos.getX() - selection.bounds.minX() - selection.bounds.sizeX() / 2.0F;
-            float z = pos.getZ() - selection.bounds.minZ() - selection.bounds.sizeZ() / 2.0F;
-            float y = pos.getY() - selection.bounds.minY();
-            float cos = (float) Math.cos(rotation);
-            float sin = (float) Math.sin(rotation);
-            float rx = x * cos - z * sin;
-            float rz = x * sin + z * cos;
-            int sx = Math.round(centerX + (rx - rz) * tile);
-            int sy = Math.round(centerY + (rx + rz) * tile * 0.5F - y * tile);
-            projected.add(new ProjectedBlock(block, sx, sy));
+    private boolean handleTextKey(int keyCode) {
+        RichTextDocument document = activeAnnotation().richText;
+        if (keyCode == GLFW.GLFW_KEY_LEFT) {
+            noteCursor = Math.max(0, noteCursor - 1);
+            adoptStyleAtCursor();
+            return true;
         }
-        return projected;
+        if (keyCode == GLFW.GLFW_KEY_RIGHT) {
+            noteCursor = Math.min(document.length(), noteCursor + 1);
+            adoptStyleAtCursor();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_HOME) {
+            noteCursor = 0;
+            adoptStyleAtCursor();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_END) {
+            noteCursor = document.length();
+            adoptStyleAtCursor();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (document.removeBefore(noteCursor)) {
+                noteCursor--;
+                adoptStyleAtCursor();
+                activeAnnotation().syncPlainText();
+                saveActiveAnnotation();
+            }
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_DELETE) {
+            if (document.removeAt(noteCursor)) {
+                adoptStyleAtCursor();
+                activeAnnotation().syncPlainText();
+                saveActiveAnnotation();
+            }
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            document.insert(noteCursor, "\n", colorName(selectedColorIndex), currentBold, currentItalic);
+            noteCursor++;
+            activeAnnotation().syncPlainText();
+            saveActiveAnnotation();
+            return true;
+        }
+        return false;
+    }
+
+    private List<LaidGlyph> layoutNote() {
+        List<LaidGlyph> result = new ArrayList<>();
+        int x = noteX + 8;
+        int y = noteY + 8;
+        int lineHeight = font.lineHeight + 3;
+        int maxX = noteX + noteW - 8;
+        List<RichTextDocument.Glyph> glyphs = activeAnnotation().richText.glyphs();
+        for (int i = 0; i < glyphs.size(); i++) {
+            RichTextDocument.Glyph glyph = glyphs.get(i);
+            if (glyph.value() == '\n') {
+                x = noteX + 8;
+                y += lineHeight;
+                continue;
+            }
+            int glyphWidth = Math.max(1, font.width(String.valueOf(glyph.value())));
+            if (x + glyphWidth > maxX) {
+                x = noteX + 8;
+                y += lineHeight;
+            }
+            if (y + font.lineHeight <= noteY + noteH - 4) {
+                result.add(new LaidGlyph(i, glyph, x, y, glyphWidth));
+            }
+            x += glyphWidth;
+        }
+        return result;
+    }
+
+    private CursorPos cursorPosition(int index) {
+        int x = noteX + 8;
+        int y = noteY + 8;
+        int lineHeight = font.lineHeight + 3;
+        int maxX = noteX + noteW - 8;
+        List<RichTextDocument.Glyph> glyphs = activeAnnotation().richText.glyphs();
+        for (int i = 0; i < glyphs.size() && i < index; i++) {
+            RichTextDocument.Glyph glyph = glyphs.get(i);
+            if (glyph.value() == '\n') {
+                x = noteX + 8;
+                y += lineHeight;
+                continue;
+            }
+            int glyphWidth = Math.max(1, font.width(String.valueOf(glyph.value())));
+            if (x + glyphWidth > maxX) {
+                x = noteX + 8;
+                y += lineHeight;
+            }
+            x += glyphWidth;
+        }
+        return new CursorPos(x, Math.min(y, noteY + noteH - font.lineHeight - 4));
+    }
+
+    private int cursorFromMouse(double mouseX, double mouseY) {
+        List<LaidGlyph> glyphs = layoutNote();
+        if (glyphs.isEmpty()) {
+            return 0;
+        }
+        int lineHeight = font.lineHeight + 3;
+        int targetLineY = noteY + 8 + Math.max(0, (int) ((mouseY - noteY - 8) / lineHeight)) * lineHeight;
+        int best = activeAnnotation().richText.length();
+        for (LaidGlyph glyph : glyphs) {
+            if (Math.abs(glyph.y - targetLineY) <= lineHeight / 2) {
+                if (mouseX < glyph.x + glyph.width / 2.0D) {
+                    return glyph.index;
+                }
+                best = glyph.index + 1;
+            }
+        }
+        return Math.max(0, Math.min(activeAnnotation().richText.length(), best));
+    }
+
+    private void adoptStyleAtCursor() {
+        List<RichTextDocument.Glyph> glyphs = activeAnnotation().richText.glyphs();
+        int styleIndex = Math.min(Math.max(0, noteCursor - 1), glyphs.size() - 1);
+        if (styleIndex < 0) {
+            return;
+        }
+        RichTextDocument.Glyph glyph = glyphs.get(styleIndex);
+        for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
+            if (colorName(i).equals(glyph.color())) {
+                selectedColorIndex = i;
+                break;
+            }
+        }
+        currentBold = glyph.bold();
+        currentItalic = glyph.italic();
     }
 
     private void saveActiveAnnotation() {
         if (activeBlock == null) {
             return;
         }
-        JsonObject json = baseAction();
+        MainSelection owner = ownerFor(activeBlock);
+        JsonObject json = baseAction(owner);
         json.add("annotation", activeAnnotation().toJson());
         PacketDistributor.sendToServer(new DiagramActionPayload("update_block", DiagramDataCodec.GSON.toJson(json)));
     }
 
     private BlockAnnotation activeAnnotation() {
-        return selection.annotationFor(activeBlock);
+        return ownerFor(activeBlock).annotationFor(activeBlock);
     }
 
-    private JsonObject baseAction() {
+    private MainSelection ownerFor(String blockKey) {
+        ClientSceneRenderer.SceneBlock sceneBlock = sceneBlockFor(blockKey);
+        return sceneBlock == null ? selection : sceneBlock.owner();
+    }
+
+    private ClientSceneRenderer.SceneBlock sceneBlockFor(String blockKey) {
+        for (ClientSceneRenderer.SceneBlock block : sceneBlocks()) {
+            if (block.block().pos.equals(blockKey)) {
+                return block;
+            }
+        }
+        return null;
+    }
+
+    private List<ClientSceneRenderer.SceneBlock> sceneBlocks() {
+        return ClientSceneRenderer.collect(selection, contextDatabase, portable);
+    }
+
+    private List<SavedBlock> savedBlocks() {
+        List<SavedBlock> saved = new ArrayList<>();
+        for (ClientSceneRenderer.SceneBlock block : sceneBlocks()) {
+            saved.add(block.block());
+        }
+        return saved;
+    }
+
+    private JsonObject baseAction(MainSelection owner) {
         JsonObject json = new JsonObject();
         json.addProperty("portable", portable);
-        json.addProperty("sourceId", sourceId);
+        json.addProperty("sourceId", portable ? sourceId : owner.id);
         json.addProperty("selectedSlot", selectedSlot);
         return json;
     }
 
     private void sendSimpleAction(String action) {
-        PacketDistributor.sendToServer(new DiagramActionPayload(action, DiagramDataCodec.GSON.toJson(baseAction())));
+        PacketDistributor.sendToServer(new DiagramActionPayload(action, DiagramDataCodec.GSON.toJson(baseAction(selection))));
+    }
+
+    private void exportPngClientSide() {
+        try {
+            Path path = ClientPngExporter.export(selection, contextDatabase, portable, yaw, pitch, onionLayer);
+            Minecraft.getInstance().player.displayClientMessage(Component.literal("已导出 PNG：" + path.getFileName()), true);
+        } catch (IOException | RuntimeException ex) {
+            Minecraft.getInstance().player.displayClientMessage(Component.literal("PNG 导出失败：" + ex.getMessage()), true);
+        }
     }
 
     private boolean handleRenameMainKey(int keyCode) {
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
             selection.name = renamingMain == null || renamingMain.isBlank() ? selection.name : renamingMain;
-            JsonObject json = baseAction();
+            JsonObject json = baseAction(selection);
             json.addProperty("name", selection.name);
             PacketDistributor.sendToServer(new DiagramActionPayload("rename_main", DiagramDataCodec.GSON.toJson(json)));
             renamingMain = null;
@@ -688,7 +880,7 @@ public final class DiagramScreen extends Screen {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            JsonObject json = baseAction();
+            JsonObject json = baseAction(ownerFor(activeBlock));
             json.addProperty("subId", subSelection.id);
             json.addProperty("name", subSelection.name);
             PacketDistributor.sendToServer(new DiagramActionPayload("rename_sub", DiagramDataCodec.GSON.toJson(json)));
@@ -707,21 +899,15 @@ public final class DiagramScreen extends Screen {
     }
 
     private SubSelection subById(Integer id) {
-        if (id == null) {
+        if (id == null || activeBlock == null) {
             return null;
         }
-        for (SubSelection subSelection : selection.subSelections) {
+        for (SubSelection subSelection : ownerFor(activeBlock).subSelections) {
             if (subSelection.id == id) {
                 return subSelection;
             }
         }
         return null;
-    }
-
-    private int colorValue(String name) {
-        ChatFormatting formatting = ChatFormatting.getByName(name);
-        Integer color = formatting == null ? null : formatting.getColor();
-        return color == null ? 0xFF202020 : 0xFF000000 | color;
     }
 
     private String colorName(int index) {
@@ -732,19 +918,6 @@ public final class DiagramScreen extends Screen {
                 ChatFormatting.DARK_RED, ChatFormatting.DARK_GREEN, ChatFormatting.RED, ChatFormatting.BLACK
         };
         return colors[Math.floorMod(index, colors.length)].getName();
-    }
-
-    private String previewInventory(List<InventoryEntry> inventory) {
-        int limit = NSMConfig.CONTENT_PREVIEW_ITEMS.get();
-        List<String> parts = new ArrayList<>();
-        for (int i = 0; i < inventory.size() && i < limit; i++) {
-            InventoryEntry entry = inventory.get(i);
-            parts.add(entry.itemId() + " x" + entry.count());
-        }
-        if (inventory.size() > limit) {
-            parts.add("…");
-        }
-        return String.join(", ", parts);
     }
 
     private void drawThickLine(GuiGraphics graphics, int ax, int ay, int bx, int by, int thickness, int color) {
@@ -777,6 +950,9 @@ public final class DiagramScreen extends Screen {
         ERASER
     }
 
-    private record ProjectedBlock(SavedBlock block, int x, int y) {
+    private record LaidGlyph(int index, RichTextDocument.Glyph glyph, int x, int y, int width) {
+    }
+
+    private record CursorPos(int x, int y) {
     }
 }

@@ -18,7 +18,7 @@ public final class ClientHooks {
     public static void handleOpenDiagram(OpenDiagramPayload payload) {
         Minecraft.getInstance().execute(() -> {
             MainSelection selection = DiagramDataCodec.selectionFromJson(payload.json());
-            Minecraft.getInstance().setScreen(new DiagramScreen(selection, payload.portable(), payload.sourceId(), payload.selectedSlot()));
+            Minecraft.getInstance().setScreen(new DiagramScreen(selection, payload.contextJson(), payload.portable(), payload.sourceId(), payload.selectedSlot()));
         });
     }
 

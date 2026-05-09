@@ -3,7 +3,6 @@ package com.neostructuremapper.item;
 import com.neostructuremapper.block.StructureDiagramBlock;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.registry.ModBlocks;
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;

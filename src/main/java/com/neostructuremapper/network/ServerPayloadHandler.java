@@ -11,7 +11,6 @@ import com.neostructuremapper.data.SelectionDatabase;
 import com.neostructuremapper.data.SelectionStorage;
 import com.neostructuremapper.data.SubSelection;
 import com.neostructuremapper.export.EssExporter;
-import com.neostructuremapper.export.PngExporter;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
@@ -45,7 +44,6 @@ public final class ServerPayloadHandler {
             case "rename_sub" -> renameSubSelection(player, json);
             case "export_portable" -> exportPortable(player, json);
             case "export_ess" -> exportEss(player, json);
-            case "export_png" -> exportPng(player, json);
             case "import_ess" -> importEss(player, json);
             default -> player.displayClientMessage(Component.literal("未知图解操作：" + payload.action()), true);
         }
@@ -145,19 +143,6 @@ public final class ServerPayloadHandler {
         }
     }
 
-    private static void exportPng(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
-        if (source.isEmpty()) {
-            return;
-        }
-        try {
-            Path path = PngExporter.export(source.get(), player);
-            player.displayClientMessage(Component.literal("已导出 PNG：" + path.getFileName()), true);
-        } catch (IOException ex) {
-            player.displayClientMessage(Component.literal("PNG 导出失败：" + ex.getMessage()), true);
-        }
-    }
-
     private static void importEss(ServerPlayer player, JsonObject json) {
         String fileName = json.get("file").getAsString();
         try {
@@ -215,7 +200,9 @@ public final class ServerPayloadHandler {
         } else {
             SelectionStorage.saveAndSync(player.serverLevel());
             if (reopen) {
-                PacketDistributor.sendToPlayer(player, OpenDiagramPayload.world(selection));
+            SelectionDatabase database = SelectionStorage.database(player.serverLevel());
+                SelectionDatabase view = SelectionStorage.refreshIntersectingView(player.serverLevel(), selection);
+                PacketDistributor.sendToPlayer(player, OpenDiagramPayload.world(selection, DiagramDataCodec.databaseToJson(view)));
             }
         }
     }

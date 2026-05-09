@@ -91,6 +91,18 @@ public final class SelectionStorage {
         });
     }
 
+    public static SelectionDatabase refreshIntersectingView(ServerLevel level, MainSelection source) {
+        SelectionDatabase database = database(level);
+        for (MainSelection candidate : database.all()) {
+            if (candidate.id == source.id || candidate.bounds.intersectsStrict(source.bounds)) {
+                refreshBlocks(level, candidate);
+            }
+        }
+        save(level);
+        syncAll(level);
+        return database.intersectingView(source);
+    }
+
     public static void sync(ServerPlayer player) {
         SelectionDatabase database = database(player.serverLevel());
         PacketDistributor.sendToPlayer(player, new SyncSelectionsPayload(DiagramDataCodec.databaseToJson(database)));

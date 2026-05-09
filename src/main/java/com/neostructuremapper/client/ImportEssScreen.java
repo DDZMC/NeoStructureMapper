@@ -29,8 +29,6 @@ public final class ImportEssScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(0, 0, width, height, 0xFFEADDBF);
         int panelX = width / 2 - 180;
         int panelY = 36;
         int panelW = 360;
@@ -78,7 +76,8 @@ public final class ImportEssScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        scroll = Math.max(0, scroll - (int) Math.round(scrollY * 18));
+        int maxScroll = Math.max(0, files.size() * 26 - (height - 150));
+        scroll = Math.max(0, Math.min(maxScroll, scroll - (int) Math.round(scrollY * 18)));
         return true;
     }
 

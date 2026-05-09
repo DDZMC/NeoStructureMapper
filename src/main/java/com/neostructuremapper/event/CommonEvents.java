@@ -4,6 +4,7 @@ import com.neostructuremapper.block.StructureDiagramBlock;
 import com.neostructuremapper.data.MainSelection;
 import com.neostructuremapper.data.SelectionDatabase;
 import com.neostructuremapper.data.SelectionStorage;
+import com.neostructuremapper.data.DiagramDataCodec;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.registry.ModBlocks;
 import com.neostructuremapper.registry.ModItems;
@@ -54,7 +55,8 @@ public final class CommonEvents {
         if (selection == null) {
             player.displayClientMessage(Component.literal("该结构图解未依附在任何主选区内，请先新建选区"), true);
         } else {
-            PacketDistributor.sendToPlayer(player, OpenDiagramPayload.world(selection));
+            SelectionDatabase view = SelectionStorage.refreshIntersectingView(level, selection);
+            PacketDistributor.sendToPlayer(player, OpenDiagramPayload.world(selection, DiagramDataCodec.databaseToJson(view)));
         }
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);

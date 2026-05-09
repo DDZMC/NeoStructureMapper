@@ -1,0 +1,225 @@
+package com.neostructuremapper.client;
+
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NeoStructureMapper;
+import com.neostructuremapper.data.BlockAnnotation;
+import com.neostructuremapper.data.InventoryEntry;
+import com.neostructuremapper.data.MainSelection;
+import com.neostructuremapper.data.SelectionAlgorithms;
+import com.neostructuremapper.data.SelectionBounds;
+import com.neostructuremapper.data.SelectionDatabase;
+import com.neostructuremapper.data.SelectionStorage;
+import com.neostructuremapper.data.SubSelection;
+import com.neostructuremapper.export.EssExporter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
+
+public final class ClientPngExporter {
+    private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+
+    private ClientPngExporter() {
+    }
+
+    public static Path export(MainSelection selection, SelectionDatabase context, boolean portable, float yaw, float pitch, int onionLayer) throws IOException {
+        Minecraft minecraft = Minecraft.getInstance();
+        List<ClientSceneRenderer.SceneBlock> blocks = ClientSceneRenderer.collect(selection, context, portable);
+        SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
+        List<AnnotationBox> annotationBoxes = annotationBoxes(blocks);
+        int modelWidth = Math.max(720, (bounds.sizeX() + bounds.sizeZ()) * 42 + 260);
+        int modelHeight = Math.max(520, bounds.sizeY() * 58 + (bounds.sizeX() + bounds.sizeZ()) * 22 + 220);
+        int calloutWidth = annotationBoxes.isEmpty() ? 80 : 430;
+        int width = modelWidth + calloutWidth;
+        int height = Math.max(modelHeight + 120, 190 + annotationBoxes.size() * 112);
+
+        Path directory = SelectionStorage.exportDirectory();
+        Files.createDirectories(directory);
+        Path path = directory.resolve(EssExporter.baseName(selection) + "-" + LocalDateTime.now().format(FILE_TIME) + ".png");
+
+        RenderTarget mainTarget = minecraft.getMainRenderTarget();
+        TextureTarget target = new TextureTarget(width, height, true, Minecraft.ON_OSX);
+        boolean projectionBackedUp = false;
+        try {
+            target.setClearColor(0.93F, 0.87F, 0.74F, 1.0F);
+            target.clear(Minecraft.ON_OSX);
+            target.bindWrite(true);
+            RenderSystem.backupProjectionMatrix();
+            projectionBackedUp = true;
+            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0.0F, width, height, 0.0F, 1000.0F, 3000.0F), VertexSorting.ORTHOGRAPHIC_Z);
+            RenderSystem.viewport(0, 0, width, height);
+            GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
+            drawBlueprintBackground(graphics, width, height);
+            int modelX = 40;
+            int modelY = 116;
+            int modelW = modelWidth - 80;
+            int modelH = modelHeight - 124;
+            drawExportInfo(graphics, selection, modelX, 24);
+            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, yaw, pitch, onionLayer);
+            drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, yaw, pitch);
+            graphics.drawString(minecraft.font, NeoStructureMapper.MOD_NAME, width - 238, height - 34, 0x99614A2A, false);
+            graphics.flush();
+            try (NativeImage image = Screenshot.takeScreenshot(target)) {
+                image.writeToFile(path);
+            }
+        } finally {
+            if (projectionBackedUp) {
+                RenderSystem.restoreProjectionMatrix();
+            }
+            target.destroyBuffers();
+            mainTarget.bindWrite(true);
+            RenderSystem.viewport(0, 0, minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight());
+        }
+        return path;
+    }
+
+    private static void drawBlueprintBackground(GuiGraphics graphics, int width, int height) {
+        graphics.fill(0, 0, width, height, 0xFFEADDBF);
+        for (int x = 0; x < width; x += 24) {
+            graphics.vLine(x, 0, height, 0x22A98755);
+        }
+        for (int y = 0; y < height; y += 24) {
+            graphics.hLine(0, width, y, 0x22A98755);
+        }
+    }
+
+    private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int onionLayer) {
+        graphics.fill(x, y, x + w, y + h, 0xDDF9EED3);
+        graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
+        NSMConfig.PngMode mode = NSMConfig.PNG_MODE.get();
+        Map<String, Integer> depths = SelectionAlgorithms.shellDepths(savedBlocks(blocks));
+        int maxDepth = SelectionAlgorithms.maxDepth(depths);
+        ClientSceneRenderer.BlockAlpha alpha = switch (mode) {
+            case SOLID -> (block, depth, deepest) -> 1.0F;
+            case NOTED -> (block, depth, deepest) -> hasNote(block.owner(), block.block().pos) ? 1.0F : NSMConfig.ONION_TRANSPARENCY.get().floatValue();
+            case ONION -> (block, depth, deepest) -> depth == maxDepth ? 1.0F : NSMConfig.ONION_TRANSPARENCY.get().floatValue();
+        };
+        ClientSceneRenderer.render(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, alpha, false);
+    }
+
+    private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y) {
+        Minecraft minecraft = Minecraft.getInstance();
+        int height = 76 + selection.subSelections.size() * 18;
+        graphics.fill(x, y, x + 440, y + height, 0xEEF6E8C4);
+        graphics.renderOutline(x, y, 440, height, 0xFF7B5A2E);
+        graphics.drawString(minecraft.font, selection.displayName() + " (#" + selection.id + ")", x + 16, y + 14, 0xFF4C3218, false);
+        int lineY = y + 34;
+        for (SubSelection subSelection : selection.subSelections) {
+            graphics.drawString(minecraft.font, subSelection.name + " (#" + subSelection.id + ")", x + 16, lineY, subSelection.colorArgb, false);
+            lineY += 18;
+        }
+        graphics.drawString(minecraft.font, "导出时间：" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")), x + 16, lineY, 0xFF4C3218, false);
+        lineY += 18;
+        if (minecraft.player != null) {
+            graphics.drawString(minecraft.font, "导出者：" + minecraft.player.getGameProfile().getName(), x + 16, lineY, 0xFF4C3218, false);
+        }
+    }
+
+    private static void drawCallouts(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, List<AnnotationBox> boxes, int modelX, int modelY, int modelW, int modelH, int boxX, float yaw, float pitch) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Map<String, ClientSceneRenderer.ProjectedBlock> projected = new HashMap<>();
+        for (ClientSceneRenderer.ProjectedBlock block : ClientSceneRenderer.project(blocks, bounds, modelX + 6, modelY + 6, modelW - 12, modelH - 12, 1.0F, yaw, pitch)) {
+            projected.put(block.sceneBlock().block().pos, block);
+        }
+        int y = 130;
+        for (AnnotationBox box : boxes) {
+            BlockAnnotation annotation = box.owner.annotations.get(box.posKey);
+            int noteHeight = annotation == null || annotation.richText.isBlank() ? 0 : minecraft.font.wordWrapHeight(annotation.richText.asComponent(Integer.MAX_VALUE, false), 310);
+            int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMConfig.PNG_CONTENT_ITEMS.get()) + 7) / 8) * 22;
+            int boxHeight = Math.max(82, 34 + noteHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
+            ClientSceneRenderer.ProjectedBlock point = projected.get(box.posKey);
+            if (point != null) {
+                drawLine(graphics, point.x(), point.y(), boxX, y + 18, 0xFF6B4A24);
+                graphics.hLine(boxX, boxX + 18, y + 18, 0xFF6B4A24);
+            }
+            graphics.fill(boxX + 18, y, boxX + 352, y + boxHeight, 0xEEF8EDCF);
+            graphics.renderOutline(boxX + 18, y, 334, boxHeight, 0xFF7B5A2E);
+            int textY = y + 12;
+            if (!box.inventory.isEmpty()) {
+                drawInventoryIcons(graphics, box.inventory, boxX + 30, textY, NSMConfig.PNG_CONTENT_ITEMS.get());
+                textY += inventoryRows + 2;
+                graphics.hLine(boxX + 30, boxX + 340, textY, 0xFF9B7540);
+                textY += 8;
+            }
+            if (annotation != null && !annotation.richText.isBlank()) {
+                graphics.drawWordWrap(minecraft.font, annotation.richText.asComponent(Integer.MAX_VALUE, false), boxX + 30, textY, 310, 0xFF2F2213);
+            }
+            y += boxHeight + 18;
+        }
+    }
+
+    private static void drawInventoryIcons(GuiGraphics graphics, List<InventoryEntry> inventory, int x, int y, int limit) {
+        Minecraft minecraft = Minecraft.getInstance();
+        int drawn = 0;
+        for (InventoryEntry entry : inventory) {
+            if (drawn >= limit) {
+                graphics.drawString(minecraft.font, "…", x + drawn * 38, y + 5, 0xFF2F2213, false);
+                return;
+            }
+            ItemStack stack = entry.toStack();
+            if (!stack.isEmpty()) {
+                int iconX = x + (drawn % 8) * 38;
+                int iconY = y + (drawn / 8) * 22;
+                graphics.renderItem(stack, iconX, iconY);
+                graphics.drawString(minecraft.font, "x" + entry.count(), iconX + 17, iconY + 6, 0xFF2F2213, false);
+                drawn++;
+            }
+        }
+    }
+
+    private static void drawLine(GuiGraphics graphics, int ax, int ay, int bx, int by, int color) {
+        int steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+        if (steps == 0) {
+            graphics.fill(ax, ay, ax + 1, ay + 1, color);
+            return;
+        }
+        for (int i = 0; i <= steps; i++) {
+            float t = i / (float) steps;
+            int x = Math.round(ax + (bx - ax) * t);
+            int y = Math.round(ay + (by - ay) * t);
+            graphics.fill(x, y, x + 2, y + 2, color);
+        }
+    }
+
+    private static boolean hasNote(MainSelection owner, String posKey) {
+        BlockAnnotation annotation = owner.annotations.get(posKey);
+        return annotation != null && annotation.hasVisibleContent();
+    }
+
+    private static List<AnnotationBox> annotationBoxes(List<ClientSceneRenderer.SceneBlock> blocks) {
+        List<AnnotationBox> result = new ArrayList<>();
+        for (ClientSceneRenderer.SceneBlock block : blocks) {
+            BlockAnnotation annotation = block.owner().annotations.get(block.block().pos);
+            if ((annotation != null && annotation.hasVisibleContent()) || !block.block().inventory.isEmpty()) {
+                result.add(new AnnotationBox(block.block().pos, block.owner(), block.block().inventory));
+            }
+        }
+        return result;
+    }
+
+    private static List<com.neostructuremapper.data.SavedBlock> savedBlocks(List<ClientSceneRenderer.SceneBlock> blocks) {
+        List<com.neostructuremapper.data.SavedBlock> saved = new ArrayList<>();
+        for (ClientSceneRenderer.SceneBlock block : blocks) {
+            saved.add(block.block());
+        }
+        return saved;
+    }
+
+    private record AnnotationBox(String posKey, MainSelection owner, List<InventoryEntry> inventory) {
+    }
+}
