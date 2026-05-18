@@ -42,8 +42,6 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
 
 public final class ClientSceneRenderer {
-    private static final float LAYER_GAP = 1.0F;
-    private static final float LAYER_FOCUS_SHIFT = 1.0F;
     private static final YOffsetProvider ZERO_Y_OFFSET = y -> 0.0F;
 
     private ClientSceneRenderer() {
@@ -473,12 +471,12 @@ public final class ClientSceneRenderer {
     }
 
     private static float layeredOffset(SelectionBounds bounds, int y, Integer focusY) {
-        float offset = (y - bounds.minY()) * LAYER_GAP;
+        float offset = (y - bounds.minY()) * NSMConfig.LAYER_MODE_GAP.get().floatValue();
         if (focusY != null) {
             if (y > focusY) {
-                offset += LAYER_FOCUS_SHIFT;
+                offset += NSMConfig.LAYER_MODE_FOCUS_SHIFT.get().floatValue();
             } else if (y < focusY) {
-                offset -= LAYER_FOCUS_SHIFT;
+                offset -= NSMConfig.LAYER_MODE_FOCUS_SHIFT.get().floatValue();
             }
         }
         return offset;
