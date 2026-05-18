@@ -2,6 +2,7 @@ package com.neostructuremapper.network;
 
 import com.neostructuremapper.client.ClientHooks;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
+import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
@@ -32,5 +33,11 @@ public final class ClientPayloadBridge {
     }
 
     public static void ignoreAction(DiagramActionPayload payload, IPayloadContext context) {
+    }
+
+    public static void handleDiagramNotice(DiagramNoticePayload payload, IPayloadContext context) {
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            ClientHooks.handleDiagramNotice(payload);
+        }
     }
 }

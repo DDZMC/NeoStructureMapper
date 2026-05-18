@@ -7,8 +7,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 
 public final class MainSelection {
+    private static final String LEGACY_DEFAULT_PREFIX = "\u4e3b\u9009\u533a #";
+
     public int id;
     public String name;
     public String dimension;
@@ -25,8 +28,20 @@ public final class MainSelection {
         this.bounds = bounds;
     }
 
+    public static String defaultName(int id) {
+        return "Main Selection #" + id;
+    }
+
     public String displayName() {
-        return name == null || name.isBlank() ? "#" + id : name;
+        return hasDefaultName() ? defaultName(id) : name;
+    }
+
+    public Component displayComponent() {
+        return hasDefaultName() ? Component.translatable("selection.neostructuremapper.main.default", id) : Component.literal(name);
+    }
+
+    public boolean hasDefaultName() {
+        return name == null || name.isBlank() || name.equals(defaultName(id)) || name.equals(LEGACY_DEFAULT_PREFIX + id);
     }
 
     public BlockAnnotation annotationFor(String pos) {
@@ -47,7 +62,7 @@ public final class MainSelection {
 
     public SubSelection addSubSelection(SelectionBounds newBounds, int colorIndex, int colorArgb) {
         int id = nextSubId++;
-        SubSelection created = new SubSelection(id, "子选区 #" + id, newBounds, colorIndex, colorArgb);
+        SubSelection created = new SubSelection(id, SubSelection.defaultName(id), newBounds, colorIndex, colorArgb);
         subSelections.add(created);
         return created;
     }

@@ -36,7 +36,7 @@ public final class DiagramScreen extends Screen {
     private final int selectedSlot;
     private SelectionDatabase contextDatabase;
     private MainSelection selection;
-    private int onionLayer;
+    private int peeledLayers;
     private float zoom = 1.0F;
     private float yaw = 35.0F;
     private float pitch = 24.0F;
@@ -61,6 +61,9 @@ public final class DiagramScreen extends Screen {
     private Integer renamingSub;
     private boolean tagExpanded;
     private boolean exportMenu;
+    private Component notice;
+    private boolean noticeError;
+    private int noticeTicks;
 
     private int windowX;
     private int windowY;
@@ -97,6 +100,12 @@ public final class DiagramScreen extends Screen {
     public void refreshData(MainSelection selection, String contextJson) {
         this.selection = selection;
         this.contextDatabase = contextJson == null || contextJson.isBlank() ? new SelectionDatabase() : DiagramDataCodec.databaseFromJson(contextJson);
+    }
+
+    public void showNotice(Component message, boolean error) {
+        notice = message;
+        noticeError = error;
+        noticeTicks = 180;
     }
 
     @Override
@@ -136,6 +145,7 @@ public final class DiagramScreen extends Screen {
         }
         drawExportMenu(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        drawNotice(graphics);
         drawHoverTooltip(graphics, mouseX, mouseY);
     }
 
@@ -256,11 +266,11 @@ public final class DiagramScreen extends Screen {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_MINUS) {
-            onionLayer = Math.min(SelectionAlgorithms.maxDepth(SelectionAlgorithms.shellDepths(savedBlocks())), onionLayer + 1);
+            peeledLayers = Math.min(SelectionAlgorithms.maxDepth(SelectionAlgorithms.shellDepths(savedBlocks())), peeledLayers + 1);
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_EQUAL) {
-            onionLayer = Math.max(0, onionLayer - 1);
+            peeledLayers = Math.max(0, peeledLayers - 1);
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -298,6 +308,10 @@ public final class DiagramScreen extends Screen {
         return false;
     }
 
+    private static String tr(String key, Object... args) {
+        return Component.translatable(key, args).getString();
+    }
+
     private void drawWindow(GuiGraphics graphics) {
         graphics.fill(windowX, windowY, windowX + windowW, windowY + windowH, 0xF8EADDBF);
         graphics.renderOutline(windowX, windowY, windowW, windowH, 0xFF6A4A24);
@@ -312,15 +326,15 @@ public final class DiagramScreen extends Screen {
     private void drawTopBar(GuiGraphics graphics) {
         graphics.fill(modelX, windowY + 16, modelX + modelW, windowY + 42, 0xF6F4E3C6);
         graphics.fill(modelX, windowY + 42, modelX + modelW, windowY + 44, 0xFF7B5A2E);
-        String title = renamingMain == null ? selection.displayName() + " (#" + selection.id + ")" : "重命名：" + renamingMain + "_";
+        String title = renamingMain == null ? tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id) : tr("gui.neostructuremapper.rename", renamingMain + "_");
         graphics.drawCenteredString(font, title, modelX + modelW / 2, windowY + 24, 0xFF4C3218);
     }
 
     private void drawToolbar(GuiGraphics graphics) {
         graphics.fill(toolbarX - 6, toolbarY - 8, toolbarX + 36, toolbarY + 128, 0xF6F4E3C6);
-        drawToolButton(graphics, toolbarX, toolbarY, "选", mode == Mode.SELECT);
-        drawToolButton(graphics, toolbarX, toolbarY + 40, "清", mode == Mode.DELETE);
-        drawToolButton(graphics, toolbarX, toolbarY + 80, "导", exportMenu);
+        drawToolButton(graphics, toolbarX, toolbarY, Icon.SELECT, mode == Mode.SELECT);
+        drawToolButton(graphics, toolbarX, toolbarY + 40, Icon.DELETE, mode == Mode.DELETE);
+        drawToolButton(graphics, toolbarX, toolbarY + 80, Icon.EXPORT, exportMenu);
         if (mode == Mode.SELECT) {
             for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
                 int x = toolbarX - 6 + (i % 2) * 22;
@@ -333,20 +347,63 @@ public final class DiagramScreen extends Screen {
         }
     }
 
-    private void drawToolButton(GuiGraphics graphics, int x, int y, String label, boolean selected) {
+    private void drawToolButton(GuiGraphics graphics, int x, int y, Icon icon, boolean selected) {
         graphics.fill(x, y, x + 28, y + 28, selected ? 0xFFFFD37A : 0xFFE7D2A7);
         graphics.renderOutline(x, y, 28, 28, 0xFF7B5A2E);
-        graphics.drawCenteredString(font, label, x + 14, y + 10, 0xFF3C2814);
+        drawIcon(graphics, icon, x + 3, y + 3, 22, 22, 0xFF3C2814);
+    }
+
+    private void drawIcon(GuiGraphics graphics, Icon icon, int x, int y, int w, int h, int color) {
+        int left = x + 3;
+        int right = x + w - 4;
+        int top = y + 3;
+        int bottom = y + h - 4;
+        int centerX = x + w / 2;
+        switch (icon) {
+            case SELECT -> {
+                graphics.hLine(left, left + 6, top, color);
+                graphics.hLine(right - 6, right, top, color);
+                graphics.hLine(left, left + 6, bottom, color);
+                graphics.hLine(right - 6, right, bottom, color);
+                graphics.vLine(left, top, top + 6, color);
+                graphics.vLine(right, top, top + 6, color);
+                graphics.vLine(left, bottom - 6, bottom, color);
+                graphics.vLine(right, bottom - 6, bottom, color);
+                graphics.fill(centerX - 1, top + 5, centerX + 2, bottom - 4, 0x663C2814);
+            }
+            case DELETE -> {
+                graphics.renderOutline(left, top, right - left + 1, bottom - top + 1, color);
+                drawThickLine(graphics, left + 2, bottom - 2, right - 2, top + 2, 3, 0xFF8E2E1D);
+            }
+            case EXPORT -> {
+                graphics.fill(left + 1, bottom - 4, right, bottom - 1, color);
+                graphics.vLine(left + 1, bottom - 8, bottom - 1, color);
+                graphics.vLine(right, bottom - 8, bottom - 1, color);
+                drawThickLine(graphics, centerX, bottom - 5, centerX, top + 2, 2, color);
+                drawThickLine(graphics, centerX, top + 2, centerX - 5, top + 7, 2, color);
+                drawThickLine(graphics, centerX, top + 2, centerX + 5, top + 7, 2, color);
+            }
+            case PEN -> {
+                drawThickLine(graphics, right - 3, top + 3, left + 5, bottom - 5, 3, color);
+                graphics.fill(left + 3, bottom - 4, left + 7, bottom, 0xFF6A4A24);
+                graphics.fill(right - 4, top + 2, right, top + 6, 0xFFE9C878);
+            }
+            case ERASER -> {
+                drawThickLine(graphics, left + 5, bottom - 5, right - 4, top + 4, 6, color);
+                drawThickLine(graphics, left + 6, bottom - 6, right - 5, top + 5, 3, 0xFFE7D2A7);
+                graphics.fill(left + 2, bottom - 2, right, bottom, color);
+            }
+        }
     }
 
     private void drawExportMenu(GuiGraphics graphics) {
         if (!exportMenu) {
             return;
         }
-        String[] labels = {"便携图解", "ESS 文件", "PNG 图像"};
+        String[] labels = {tr("gui.neostructuremapper.export.portable"), tr("gui.neostructuremapper.export.ess"), tr("gui.neostructuremapper.export.png")};
         int x = toolbarX + 36;
         int y = toolbarY + 80;
-        int w = 92;
+        int w = 128;
         graphics.fill(x, y, x + w, y + labels.length * 22 + 6, 0xF8F4E3C6);
         graphics.renderOutline(x, y, w, labels.length * 22 + 6, 0xFF7B5A2E);
         for (int i = 0; i < labels.length; i++) {
@@ -369,7 +426,7 @@ public final class DiagramScreen extends Screen {
         if (hoveredBlock != null && !hoveredBlock.equals(activeBlock)) {
             overlays.add(blockOverlay(hoveredBlock, 0xFFFFFF55));
         }
-        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, onionLayer, null, overlays);
+        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, peeledLayers, null, overlays);
     }
 
     private List<ClientSceneRenderer.BoundsOverlay> subSelectionOverlays() {
@@ -386,15 +443,35 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawFooter(GuiGraphics graphics) {
-        String keys = "左键拖拽：横向/纵向旋转 | 滚轮缩放 | -/= 洋葱层级 | 右键方块编辑 | ESC 关闭二级菜单";
+        String keys = tr("gui.neostructuremapper.footer");
         graphics.fill(modelX, windowY + windowH - 40, modelX + modelW, windowY + windowH - 18, 0xDDF4E3C6);
         graphics.drawString(font, keys, modelX + 8, windowY + windowH - 33, 0xFF4C3218, false);
+    }
+
+    private void drawNotice(GuiGraphics graphics) {
+        if (notice == null || noticeTicks <= 0) {
+            return;
+        }
+        String text = notice.getString();
+        int w = Math.min(modelW - 28, font.width(text) + 28);
+        int h = 22;
+        int x = modelX + (modelW - w) / 2;
+        int y = modelY + 12;
+        int fill = noticeError ? 0xF8E7B6A3 : 0xF8D9E8B2;
+        int border = noticeError ? 0xFF8E2E1D : 0xFF4E7A2C;
+        graphics.fill(x, y, x + w, y + h, fill);
+        graphics.renderOutline(x, y, w, h, border);
+        graphics.drawCenteredString(font, text, x + w / 2, y + 7, 0xFF2F2213);
+        noticeTicks--;
+        if (noticeTicks <= 0) {
+            notice = null;
+        }
     }
 
     private void drawSidePanel(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.fill(sideX, sideY, sideX + sideW, sideY + sideH, 0xF8F4E3C6);
         graphics.renderOutline(sideX, sideY, sideW, sideH, 0xFF7B5A2E);
-        graphics.drawString(font, "备注", sideX + 12, sideY + 12, 0xFF4C3218, false);
+        graphics.drawString(font, tr("gui.neostructuremapper.note"), sideX + 12, sideY + 12, 0xFF4C3218, false);
         graphics.fill(sideX + sideW - 24, sideY + 6, sideX + sideW - 8, sideY + 22, 0xFFE7B6A3);
         graphics.drawCenteredString(font, "X", sideX + sideW - 16, sideY + 10, 0xFF3C1812);
         drawNoteEditor(graphics);
@@ -438,9 +515,9 @@ public final class DiagramScreen extends Screen {
         int by = y + 234;
         drawMiniButton(graphics, x - 10, by, 34, 16, "B", currentBold);
         drawMiniButton(graphics, x - 10, by + 20, 34, 16, "I", currentItalic);
-        drawMiniButton(graphics, x - 10, by + 44, 34, 16, "笔", drawTool == Tool.PEN);
-        drawMiniButton(graphics, x - 10, by + 64, 34, 16, "擦", drawTool == Tool.ERASER);
-        graphics.drawString(font, "粗 " + Math.round(brushSize), x - 12, by + 88, 0xFF4C3218, false);
+        drawMiniIconButton(graphics, x - 10, by + 44, 34, 16, Icon.PEN, drawTool == Tool.PEN);
+        drawMiniIconButton(graphics, x - 10, by + 64, 34, 16, Icon.ERASER, drawTool == Tool.ERASER);
+        graphics.drawString(font, tr("gui.neostructuremapper.brush_size", Math.round(brushSize)), x - 12, by + 88, 0xFF4C3218, false);
         if (showBrushSlider()) {
             int sx = brushSliderX();
             int sy = brushSliderY();
@@ -458,22 +535,28 @@ public final class DiagramScreen extends Screen {
         graphics.drawCenteredString(font, label, x + w / 2, y + 5, 0xFF3C2814);
     }
 
+    private void drawMiniIconButton(GuiGraphics graphics, int x, int y, int w, int h, Icon icon, boolean selected) {
+        graphics.fill(x, y, x + w, y + h, selected ? 0xFFFFD37A : 0xFFE7D2A7);
+        graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
+        drawIcon(graphics, icon, x + 8, y, 18, 16, 0xFF3C2814);
+    }
+
     private void drawSubTags(GuiGraphics graphics) {
         int x = sideX + 14;
         int y = noteY + noteH + 18;
-        graphics.drawString(font, "子选区标签", x, y - 12, 0xFF4C3218, false);
+        graphics.drawString(font, tr("gui.neostructuremapper.sub_tags"), x, y - 12, 0xFF4C3218, false);
         MainSelection owner = ownerFor(activeBlock);
         List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(owner, activeBlock);
         if (tags.isEmpty()) {
-            graphics.drawString(font, "该方块不在任何子选区内", x, y + 4, 0xFF6B5533, false);
+            graphics.drawString(font, tr("gui.neostructuremapper.no_sub_tags"), x, y + 4, 0xFF6B5533, false);
             return;
         }
         int tagY = y;
         for (SubSelection subSelection : tags) {
-            int labelW = Math.min(sideW - 42, 94 + font.width(subSelection.name));
+            String label = subTagLabel(subSelection);
+            int labelW = Math.min(sideW - 42, 94 + font.width(label));
             graphics.fill(x, tagY, x + labelW, tagY + 20, 0x33000000 | (subSelection.colorArgb & 0x00FFFFFF));
             graphics.renderOutline(x, tagY, labelW, 20, 0xFF000000 | (subSelection.colorArgb & 0x00FFFFFF));
-            String label = renamingSub != null && renamingSub == subSelection.id ? subSelection.name + "_" : subSelection.name + " (#" + subSelection.id + ")";
             graphics.drawString(font, label, x + 6, tagY + 6, 0xFF2F2213, false);
             if (tagExpanded) {
                 drawSubModel(graphics, owner, subSelection, x + 8, tagY + 28, labelW - 16, 82);
@@ -599,7 +682,7 @@ public final class DiagramScreen extends Screen {
         if (exportMenu) {
             String[] actions = {"export_portable", "export_ess", "export_png"};
             for (int i = 0; i < actions.length; i++) {
-                if (inRect(mouseX, mouseY, toolbarX + 36, toolbarY + 80 + i * 22, 92, 22)) {
+                if (inRect(mouseX, mouseY, toolbarX + 36, toolbarY + 80 + i * 22, 128, 22)) {
                     exportMenu = false;
                     if ("export_png".equals(actions[i])) {
                         exportPngClientSide();
@@ -801,7 +884,7 @@ public final class DiagramScreen extends Screen {
         int y = noteY + noteH + 18;
         int tagY = y;
         for (SubSelection subSelection : SelectionAlgorithms.subSelectionsAt(ownerFor(activeBlock), activeBlock)) {
-            int labelW = Math.min(sideW - 42, 94 + font.width(subSelection.name));
+            int labelW = Math.min(sideW - 42, 94 + font.width(subTagLabel(subSelection)));
             if (inRect(mouseX, mouseY, x, tagY, labelW, 20)) {
                 if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
                     renamingSub = subSelection.id;
@@ -813,6 +896,12 @@ public final class DiagramScreen extends Screen {
             tagY += tagExpanded ? 118 : 24;
         }
         return false;
+    }
+
+    private String subTagLabel(SubSelection subSelection) {
+        return renamingSub != null && renamingSub == subSelection.id
+                ? subSelection.name + "_"
+                : tr("gui.neostructuremapper.title_with_id", subSelection.displayComponent(), subSelection.id);
     }
 
     private void handleModelRightClick(String blockKey) {
@@ -852,7 +941,7 @@ public final class DiagramScreen extends Screen {
         }
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, onionLayer), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch);
+        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, peeledLayers), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch);
         projected.sort(Comparator.comparingDouble(ClientSceneRenderer.ProjectedBlock::depth).reversed());
         int radius = ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, zoom);
         for (ClientSceneRenderer.ProjectedBlock block : projected) {
@@ -1052,10 +1141,14 @@ public final class DiagramScreen extends Screen {
 
     private void exportPngClientSide() {
         try {
-            Path path = ClientPngExporter.export(selection, contextDatabase, portable, yaw, pitch, onionLayer);
-            Minecraft.getInstance().player.displayClientMessage(Component.literal("已导出 PNG：" + path.getFileName()), true);
+            Path path = ClientPngExporter.export(selection, contextDatabase, portable, yaw, pitch, peeledLayers);
+            Component message = Component.translatable("message.neostructuremapper.png_exported", path.getFileName());
+            Minecraft.getInstance().player.displayClientMessage(message, true);
+            showNotice(message, false);
         } catch (IOException | RuntimeException ex) {
-            Minecraft.getInstance().player.displayClientMessage(Component.literal("PNG 导出失败：" + ex.getMessage()), true);
+            Component message = Component.translatable("message.neostructuremapper.png_export_failed", ex.getMessage());
+            Minecraft.getInstance().player.displayClientMessage(message, true);
+            showNotice(message, true);
         }
     }
 
@@ -1152,6 +1245,14 @@ public final class DiagramScreen extends Screen {
 
     private enum Tool {
         TEXT,
+        PEN,
+        ERASER
+    }
+
+    private enum Icon {
+        SELECT,
+        DELETE,
+        EXPORT,
         PEN,
         ERASER
     }

@@ -1,8 +1,11 @@
 package com.neostructuremapper.data;
 
 import com.google.gson.JsonObject;
+import net.minecraft.network.chat.Component;
 
 public final class SubSelection {
+    private static final String LEGACY_DEFAULT_PREFIX = "\u5b50\u9009\u533a #";
+
     public int id;
     public String name;
     public SelectionBounds bounds;
@@ -15,6 +18,22 @@ public final class SubSelection {
         this.bounds = bounds;
         this.colorIndex = colorIndex;
         this.colorArgb = colorArgb;
+    }
+
+    public static String defaultName(int id) {
+        return "Sub Selection #" + id;
+    }
+
+    public String displayName() {
+        return hasDefaultName() ? defaultName(id) : name;
+    }
+
+    public Component displayComponent() {
+        return hasDefaultName() ? Component.translatable("selection.neostructuremapper.sub.default", id) : Component.literal(name);
+    }
+
+    public boolean hasDefaultName() {
+        return name == null || name.isBlank() || name.equals(defaultName(id)) || name.equals(LEGACY_DEFAULT_PREFIX + id);
     }
 
     public JsonObject toJson() {

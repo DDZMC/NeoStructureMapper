@@ -23,7 +23,7 @@ public final class PortableDiagramItem extends Item {
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
             DiagramDataCodec.readPortable(stack).ifPresentOrElse(selection -> PacketDistributor.sendToPlayer(serverPlayer,
                             OpenDiagramPayload.portable(selection, player.getInventory().selected)),
-                    () -> player.displayClientMessage(Component.literal("该便携图解没有保存的选区数据"), true));
+                    () -> player.displayClientMessage(Component.translatable("message.neostructuremapper.portable_no_data"), true));
         }
         return InteractionResultHolder.success(stack);
     }

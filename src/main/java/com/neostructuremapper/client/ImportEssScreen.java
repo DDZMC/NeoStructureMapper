@@ -35,10 +35,10 @@ public final class ImportEssScreen extends Screen {
         int panelH = height - 72;
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF8F4E3C6);
         graphics.renderOutline(panelX, panelY, panelW, panelH, 0xFF7B5A2E);
-        graphics.drawCenteredString(font, "导入 ESS", width / 2, panelY + 12, 0xFF4C3218);
+        graphics.drawCenteredString(font, tr("screen.neostructuremapper.import"), width / 2, panelY + 12, 0xFF4C3218);
         graphics.drawString(font, directory, panelX + 12, panelY + 32, 0xFF6B5533, false);
         if (files.isEmpty()) {
-            graphics.drawCenteredString(font, "没有可导入的 .ess 文件", width / 2, panelY + 70, 0xFF4C3218);
+            graphics.drawCenteredString(font, tr("screen.neostructuremapper.import.no_files"), width / 2, panelY + 70, 0xFF4C3218);
         } else {
             int y = panelY + 58 - scroll;
             for (String file : files) {
@@ -51,8 +51,12 @@ public final class ImportEssScreen extends Screen {
                 y += 26;
             }
         }
-        graphics.drawCenteredString(font, "点击文件导入；导入会消耗一个结构图解并生成便携图解", width / 2, panelY + panelH - 20, 0xFF6B5533);
+        graphics.drawCenteredString(font, tr("screen.neostructuremapper.import.hint"), width / 2, panelY + panelH - 20, 0xFF6B5533);
         super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private static String tr(String key, Object... args) {
+        return Component.translatable(key, args).getString();
     }
 
     @Override

@@ -118,14 +118,14 @@ public final class ClientSceneRenderer {
         return new ProjectedPoint(Math.round(centerX + rx * scale), Math.round(centerY - ry * scale), depth);
     }
 
-    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int onionLayer, String highlightedKey) {
-        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, onionLayer, highlightedKey, List.of());
+    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int peeledLayers, String highlightedKey) {
+        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, peeledLayers, highlightedKey, List.of());
     }
 
-    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int onionLayer, String highlightedKey, List<BoundsOverlay> overlays) {
+    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int peeledLayers, String highlightedKey, List<BoundsOverlay> overlays) {
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
-        int peeledDepth = Math.max(0, Math.min(onionLayer, maxDepth));
+        int peeledDepth = Math.max(0, Math.min(peeledLayers, maxDepth));
         List<SceneBlock> hidden = new ArrayList<>();
         List<SceneBlock> visible = new ArrayList<>();
         for (SceneBlock block : blocks) {
@@ -140,7 +140,7 @@ public final class ClientSceneRenderer {
             groups.add(new RenderGroup(visible, visible, 1.0F));
         }
         if (!hidden.isEmpty()) {
-            groups.add(new RenderGroup(hidden, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+            groups.add(new RenderGroup(hidden, blocks, NSMConfig.LAYER_TRANSPARENCY.get().floatValue()));
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true);
     }
@@ -172,7 +172,7 @@ public final class ClientSceneRenderer {
             groups.add(new RenderGroup(opaque, List.of(), 1.0F));
         }
         if (!transparent.isEmpty()) {
-            groups.add(new RenderGroup(transparent, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+            groups.add(new RenderGroup(transparent, blocks, NSMConfig.LAYER_TRANSPARENCY.get().floatValue()));
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, overlays, false);
     }
@@ -189,7 +189,7 @@ public final class ClientSceneRenderer {
             if (depth == maxDepth) {
                 groups.add(new RenderGroup(layer, layer, 1.0F));
             } else {
-                groups.add(new RenderGroup(layer, blocksAtLeastDepth(blocks, depths, depth), NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+                groups.add(new RenderGroup(layer, blocksAtLeastDepth(blocks, depths, depth), NSMConfig.LAYER_TRANSPARENCY.get().floatValue()));
             }
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, overlays, false);
@@ -199,10 +199,10 @@ public final class ClientSceneRenderer {
         return Math.max(10, Math.round(scale(bounds, areaW, areaH, zoom) * 0.62F));
     }
 
-    public static List<SceneBlock> pickableBlocks(List<SceneBlock> blocks, int onionLayer) {
+    public static List<SceneBlock> pickableBlocks(List<SceneBlock> blocks, int peeledLayers) {
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
-        int peeledDepth = Math.max(0, Math.min(onionLayer, maxDepth));
+        int peeledDepth = Math.max(0, Math.min(peeledLayers, maxDepth));
         List<SceneBlock> result = new ArrayList<>();
         for (SceneBlock block : blocks) {
             if (depths.getOrDefault(block.block.pos, 0) >= peeledDepth) {
@@ -230,7 +230,7 @@ public final class ClientSceneRenderer {
             groups.add(new RenderGroup(opaque, blocks, 1.0F));
         }
         if (!transparent.isEmpty()) {
-            groups.add(new RenderGroup(transparent, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+            groups.add(new RenderGroup(transparent, blocks, NSMConfig.LAYER_TRANSPARENCY.get().floatValue()));
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor);
     }

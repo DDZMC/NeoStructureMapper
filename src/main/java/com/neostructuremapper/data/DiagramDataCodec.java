@@ -39,7 +39,7 @@ public final class DiagramDataCodec {
         CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         tag.putString(DATA_KEY, toJson(selection));
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-        stack.set(DataComponents.CUSTOM_NAME, Component.literal("（" + selection.displayName() + "）的便携图解"));
+        stack.set(DataComponents.CUSTOM_NAME, Component.translatable("item.neostructuremapper.portable_diagram.named", selection.displayComponent()));
         stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, Boolean.TRUE);
     }
 

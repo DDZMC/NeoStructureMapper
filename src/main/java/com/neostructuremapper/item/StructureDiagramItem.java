@@ -37,7 +37,7 @@ public final class StructureDiagramItem extends Item {
         BlockState targetState = level.getBlockState(placePos);
         if (!targetState.isAir()) {
             if (player != null) {
-                player.displayClientMessage(Component.literal("结构图解需要放置在空位上"), true);
+                player.displayClientMessage(Component.translatable("message.neostructuremapper.structure_diagram_place_empty"), true);
             }
             return InteractionResult.FAIL;
         }

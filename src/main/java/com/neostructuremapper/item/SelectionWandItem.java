@@ -38,7 +38,7 @@ public final class SelectionWandItem extends Item {
         String dimension = SelectionStorage.dimensionKey(level);
         if (!tag.contains(START_DIM) || !dimension.equals(tag.getString(START_DIM))) {
             setStart(stack, clicked, dimension);
-            player.displayClientMessage(Component.literal("主选区起点：" + clicked.toShortString()), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.main_start", clicked.toShortString()), true);
             return InteractionResult.SUCCESS;
         }
         BlockPos start = new BlockPos(tag.getInt(START_X), tag.getInt(START_Y), tag.getInt(START_Z));

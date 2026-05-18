@@ -1,6 +1,7 @@
 package com.neostructuremapper.network;
 
 import com.neostructuremapper.network.payload.DiagramActionPayload;
+import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
@@ -22,5 +23,7 @@ public final class ModNetworking {
                 new DirectionalPayloadHandler<>(ClientPayloadBridge::handleOpenImport, ServerPayloadHandler::ignoreOpenImport));
         registrar.playBidirectional(DiagramActionPayload.TYPE, DiagramActionPayload.STREAM_CODEC,
                 new DirectionalPayloadHandler<>(ClientPayloadBridge::ignoreAction, ServerPayloadHandler::handleAction));
+        registrar.playBidirectional(DiagramNoticePayload.TYPE, DiagramNoticePayload.STREAM_CODEC,
+                new DirectionalPayloadHandler<>(ClientPayloadBridge::handleDiagramNotice, ServerPayloadHandler::ignoreDiagramNotice));
     }
 }

@@ -2,10 +2,12 @@ package com.neostructuremapper.client;
 
 import com.neostructuremapper.data.DiagramDataCodec;
 import com.neostructuremapper.data.MainSelection;
+import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 public final class ClientHooks {
     private ClientHooks() {
@@ -29,5 +31,19 @@ public final class ClientHooks {
 
     public static void handleOpenImport(OpenImportPayload payload) {
         Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(new ImportEssScreen(payload.json())));
+    }
+
+    public static void handleDiagramNotice(DiagramNoticePayload payload) {
+        Minecraft.getInstance().execute(() -> {
+            Component message = payload.argument().isEmpty()
+                    ? Component.translatable(payload.key())
+                    : Component.translatable(payload.key(), payload.argument());
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.screen instanceof DiagramScreen screen) {
+                screen.showNotice(message, payload.error());
+            } else if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(message, true);
+            }
+        });
     }
 }

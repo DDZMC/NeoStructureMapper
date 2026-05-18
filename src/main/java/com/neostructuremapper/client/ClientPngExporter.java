@@ -27,6 +27,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.ClientHooks;
 import org.joml.Matrix4f;
@@ -40,7 +41,7 @@ public final class ClientPngExporter {
     private ClientPngExporter() {
     }
 
-    public static Path export(MainSelection selection, SelectionDatabase context, boolean portable, float yaw, float pitch, int onionLayer) throws IOException {
+    public static Path export(MainSelection selection, SelectionDatabase context, boolean portable, float yaw, float pitch, int peeledLayers) throws IOException {
         Minecraft minecraft = Minecraft.getInstance();
         List<ClientSceneRenderer.SceneBlock> blocks = ClientSceneRenderer.collect(selection, context, portable);
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
@@ -82,7 +83,7 @@ public final class ClientPngExporter {
             int modelW = modelWidth - 80;
             int modelH = modelHeight - 124;
             drawExportInfo(graphics, selection, modelX, 24);
-            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, onionLayer);
+            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers);
             drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch);
             graphics.drawString(minecraft.font, NeoStructureMapper.MOD_NAME, width - 238, height - 34, 0x99614A2A, false);
             graphics.flush();
@@ -114,7 +115,7 @@ public final class ClientPngExporter {
         }
     }
 
-    private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int onionLayer) {
+    private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int peeledLayers) {
         graphics.fill(x, y, x + w, y + h, 0xDDF9EED3);
         graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
         NSMConfig.PngMode mode = NSMConfig.PNG_MODE.get();
@@ -135,17 +136,21 @@ public final class ClientPngExporter {
         int height = 76 + selection.subSelections.size() * 18;
         graphics.fill(x, y, x + 440, y + height, 0xEEF6E8C4);
         graphics.renderOutline(x, y, 440, height, 0xFF7B5A2E);
-        graphics.drawString(minecraft.font, selection.displayName() + " (#" + selection.id + ")", x + 16, y + 14, 0xFF4C3218, false);
+        graphics.drawString(minecraft.font, tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id), x + 16, y + 14, 0xFF4C3218, false);
         int lineY = y + 34;
         for (SubSelection subSelection : selection.subSelections) {
-            graphics.drawString(minecraft.font, subSelection.name + " (#" + subSelection.id + ")", x + 16, lineY, subSelection.colorArgb, false);
+            graphics.drawString(minecraft.font, tr("gui.neostructuremapper.title_with_id", subSelection.displayComponent(), subSelection.id), x + 16, lineY, subSelection.colorArgb, false);
             lineY += 18;
         }
-        graphics.drawString(minecraft.font, "导出时间：" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")), x + 16, lineY, 0xFF4C3218, false);
+        graphics.drawString(minecraft.font, tr("png.neostructuremapper.export_time", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))), x + 16, lineY, 0xFF4C3218, false);
         lineY += 18;
         if (minecraft.player != null) {
-            graphics.drawString(minecraft.font, "导出者：" + minecraft.player.getGameProfile().getName(), x + 16, lineY, 0xFF4C3218, false);
+            graphics.drawString(minecraft.font, tr("png.neostructuremapper.exporter", minecraft.player.getGameProfile().getName()), x + 16, lineY, 0xFF4C3218, false);
         }
+    }
+
+    private static String tr(String key, Object... args) {
+        return Component.translatable(key, args).getString();
     }
 
     private static void drawCallouts(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, List<AnnotationBox> boxes, int modelX, int modelY, int modelW, int modelH, int boxX, float yaw, float pitch) {

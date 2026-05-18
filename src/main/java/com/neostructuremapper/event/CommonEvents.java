@@ -53,7 +53,7 @@ public final class CommonEvents {
         SelectionDatabase database = SelectionStorage.database(level);
         MainSelection selection = database.containing(attachedBlock);
         if (selection == null) {
-            player.displayClientMessage(Component.literal("该结构图解未依附在任何主选区内，请先新建选区"), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.structure_diagram_no_selection"), true);
         } else {
             SelectionDatabase view = SelectionStorage.refreshIntersectingView(level, selection);
             PacketDistributor.sendToPlayer(player, OpenDiagramPayload.world(selection, DiagramDataCodec.databaseToJson(view)));

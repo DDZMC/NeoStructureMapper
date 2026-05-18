@@ -38,7 +38,7 @@ public final class SelectionStorage {
         refreshBlocks(level, selection);
         save(level);
         syncAll(level);
-        player.displayClientMessage(Component.literal("已创建主选区 #" + selection.id + "（" + selection.blocks.size() + " 个非空气方块）"), true);
+        player.displayClientMessage(Component.translatable("message.neostructuremapper.main_created", selection.id, selection.blocks.size()), true);
         return selection;
     }
 
@@ -48,7 +48,7 @@ public final class SelectionStorage {
         if (removed) {
             save(level);
             syncAll(level);
-            player.displayClientMessage(Component.literal("已删除准星指向的主选区"), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.main_deleted"), true);
         }
         return removed;
     }

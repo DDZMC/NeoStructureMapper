@@ -9,7 +9,11 @@
       "to": [16, 16, 16],
       "faces": {
         "west": { "texture": "#diagram" },
-        "east": { "texture": "#diagram" }
+        "east": { "texture": "#diagram" },
+        "north": { "texture": "#diagram", "uv": [0, 0, 1, 16] },
+        "south": { "texture": "#diagram", "uv": [15, 0, 16, 16] },
+        "up": { "texture": "#diagram", "uv": [0, 0, 16, 1] },
+        "down": { "texture": "#diagram", "uv": [0, 15, 16, 16] }
       }
     }
   ]

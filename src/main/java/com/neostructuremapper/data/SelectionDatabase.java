@@ -13,7 +13,7 @@ public final class SelectionDatabase {
 
     public MainSelection add(String dimension, SelectionBounds bounds) {
         int id = nextMainId++;
-        MainSelection selection = new MainSelection(id, "主选区 #" + id, dimension, bounds);
+        MainSelection selection = new MainSelection(id, MainSelection.defaultName(id), dimension, bounds);
         selections.put(id, selection);
         return selection;
     }

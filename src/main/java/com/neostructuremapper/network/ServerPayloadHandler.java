@@ -12,6 +12,7 @@ import com.neostructuremapper.data.SelectionStorage;
 import com.neostructuremapper.data.SubSelection;
 import com.neostructuremapper.export.EssExporter;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
+import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
@@ -45,7 +46,7 @@ public final class ServerPayloadHandler {
             case "export_portable" -> exportPortable(player, json);
             case "export_ess" -> exportEss(player, json);
             case "import_ess" -> importEss(player, json);
-            default -> player.displayClientMessage(Component.literal("未知图解操作：" + payload.action()), true);
+            default -> player.displayClientMessage(Component.translatable("message.neostructuremapper.unknown_action", payload.action()), true);
         }
     }
 
@@ -56,6 +57,9 @@ public final class ServerPayloadHandler {
     }
 
     public static void ignoreOpenImport(OpenImportPayload payload, IPayloadContext context) {
+    }
+
+    public static void ignoreDiagramNotice(DiagramNoticePayload payload, IPayloadContext context) {
     }
 
     private static void updateBlock(ServerPlayer player, JsonObject json) {
@@ -127,7 +131,8 @@ public final class ServerPayloadHandler {
         if (!player.getInventory().add(stack)) {
             player.drop(stack, false);
         }
-        player.displayClientMessage(Component.literal("已导出便携图解"), true);
+        player.displayClientMessage(Component.translatable("message.neostructuremapper.export_portable"), true);
+        sendNotice(player, DiagramNoticePayload.noArgument("message.neostructuremapper.export_portable", false));
     }
 
     private static void exportEss(ServerPlayer player, JsonObject json) {
@@ -137,9 +142,11 @@ public final class ServerPayloadHandler {
         }
         try {
             Path path = EssExporter.export(source.get(), player);
-            player.displayClientMessage(Component.literal("已导出 ESS：" + path.getFileName()), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess", path.getFileName()), true);
+            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess", String.valueOf(path.getFileName()), false));
         } catch (IOException ex) {
-            player.displayClientMessage(Component.literal("ESS 导出失败：" + ex.getMessage()), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess_failed", ex.getMessage()), true);
+            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess_failed", String.valueOf(ex.getMessage()), true));
         }
     }
 
@@ -149,7 +156,7 @@ public final class ServerPayloadHandler {
             MainSelection imported = EssExporter.importSelection(fileName);
             ItemStack structureDiagram = findStructureDiagram(player);
             if (structureDiagram.isEmpty()) {
-                player.displayClientMessage(Component.literal("导入需要手持或携带结构图解"), true);
+                player.displayClientMessage(Component.translatable("message.neostructuremapper.import_requires_diagram"), true);
                 return;
             }
             if (!player.getAbilities().instabuild) {
@@ -160,9 +167,9 @@ public final class ServerPayloadHandler {
             if (!player.getInventory().add(portable)) {
                 player.drop(portable, false);
             }
-            player.displayClientMessage(Component.literal("已导入 ESS 并生成便携图解"), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.import_ess"), true);
         } catch (IOException | RuntimeException ex) {
-            player.displayClientMessage(Component.literal("ESS 导入失败：" + ex.getMessage()), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.import_ess_failed", ex.getMessage()), true);
         }
     }
 
@@ -172,7 +179,8 @@ public final class ServerPayloadHandler {
             ItemStack stack = portableStack(player, json.get("selectedSlot").getAsInt());
             Optional<MainSelection> selection = DiagramDataCodec.readPortable(stack);
             if (selection.isEmpty()) {
-                player.displayClientMessage(Component.literal("便携图解数据不存在"), true);
+                player.displayClientMessage(Component.translatable("message.neostructuremapper.portable_data_missing"), true);
+                sendNotice(player, DiagramNoticePayload.noArgument("message.neostructuremapper.portable_data_missing", true));
             }
             return selection;
         }
@@ -180,7 +188,8 @@ public final class ServerPayloadHandler {
         SelectionDatabase database = SelectionStorage.database(player.serverLevel());
         MainSelection selection = database.get(sourceId);
         if (selection == null) {
-            player.displayClientMessage(Component.literal("主选区不存在或已被删除"), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.main_missing"), true);
+            sendNotice(player, DiagramNoticePayload.noArgument("message.neostructuremapper.main_missing", true));
             return Optional.empty();
         }
         SelectionStorage.refreshBlocks(player.serverLevel(), selection);
@@ -240,5 +249,9 @@ public final class ServerPayloadHandler {
             }
         }
         return ItemStack.EMPTY;
+    }
+
+    private static void sendNotice(ServerPlayer player, DiagramNoticePayload payload) {
+        PacketDistributor.sendToPlayer(player, payload);
     }
 }
