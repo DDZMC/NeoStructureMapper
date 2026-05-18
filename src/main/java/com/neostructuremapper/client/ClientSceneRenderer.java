@@ -85,10 +85,14 @@ public final class ClientSceneRenderer {
     }
 
     public static List<ProjectedBlock> project(List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch) {
+        return project(blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, 0.0F, 0.0F);
+    }
+
+    public static List<ProjectedBlock> project(List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, float panX, float panY) {
         List<ProjectedBlock> projected = new ArrayList<>();
         for (SceneBlock block : blocks) {
             BlockPos pos = block.block.blockPos();
-            ProjectedPoint point = projectPoint(bounds, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F, areaX, areaY, areaW, areaH, zoom, yaw, pitch);
+            ProjectedPoint point = projectPoint(bounds, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F, areaX, areaY, areaW, areaH, zoom, yaw, pitch, panX, panY);
             projected.add(new ProjectedBlock(block, point.x, point.y, point.depth));
         }
         projected.sort((a, b) -> Float.compare(a.depth, b.depth));
@@ -96,9 +100,13 @@ public final class ClientSceneRenderer {
     }
 
     public static ProjectedPoint projectPoint(SelectionBounds bounds, float worldX, float worldY, float worldZ, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch) {
+        return projectPoint(bounds, worldX, worldY, worldZ, areaX, areaY, areaW, areaH, zoom, yaw, pitch, 0.0F, 0.0F);
+    }
+
+    public static ProjectedPoint projectPoint(SelectionBounds bounds, float worldX, float worldY, float worldZ, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, float panX, float panY) {
         float scale = scale(bounds, areaW, areaH, zoom);
-        float centerX = areaX + areaW / 2.0F;
-        float centerY = areaY + areaH / 2.0F;
+        float centerX = areaX + areaW / 2.0F + panX;
+        float centerY = areaY + areaH / 2.0F + panY;
         double yawRad = Math.toRadians(yaw);
         double pitchRad = Math.toRadians(pitch);
         float cosY = (float) Math.cos(yawRad);
@@ -123,6 +131,10 @@ public final class ClientSceneRenderer {
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int peeledLayers, String highlightedKey, List<BoundsOverlay> overlays) {
+        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, peeledLayers, highlightedKey, overlays, 0.0F, 0.0F);
+    }
+
+    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int peeledLayers, String highlightedKey, List<BoundsOverlay> overlays, float panX, float panY) {
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
         int peeledDepth = Math.max(0, Math.min(peeledLayers, maxDepth));
@@ -142,7 +154,7 @@ public final class ClientSceneRenderer {
         if (!hidden.isEmpty()) {
             groups.add(new RenderGroup(hidden, blocks, NSMConfig.LAYER_TRANSPARENCY.get().floatValue()));
         }
-        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true, panX, panY);
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor, List<BoundsOverlay> overlays) {
@@ -228,6 +240,10 @@ public final class ClientSceneRenderer {
     }
 
     private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor) {
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor, 0.0F, 0.0F);
+    }
+
+    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor, float panX, float panY) {
         if (groups.isEmpty()) {
             return;
         }
@@ -252,7 +268,7 @@ public final class ClientSceneRenderer {
             RenderSystem.setupGui3DDiffuseLighting(new Vector3f(0.4F, 1.0F, -0.6F), new Vector3f(-0.4F, 1.0F, 0.6F));
             pose.pushPose();
             posePushed = true;
-            pose.translate(areaX + areaW / 2.0F, areaY + areaH / 2.0F, 460.0F);
+            pose.translate(areaX + areaW / 2.0F + panX, areaY + areaH / 2.0F + panY, 460.0F);
             pose.scale(scale, -scale, scale);
             pose.mulPose(Axis.XP.rotationDegrees(pitch));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));

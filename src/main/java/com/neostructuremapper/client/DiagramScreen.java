@@ -37,10 +37,17 @@ public final class DiagramScreen extends Screen {
     private SelectionDatabase contextDatabase;
     private MainSelection selection;
     private int peeledLayers;
-    private float zoom = 1.0F;
-    private float yaw = 35.0F;
-    private float pitch = 24.0F;
-    private boolean draggingModel;
+    private float mainZoom = 1.0F;
+    private float mainYaw = 35.0F;
+    private float mainPitch = 24.0F;
+    private float mainPanX;
+    private float mainPanY;
+    private boolean rotatingMainModel;
+    private boolean panningMainModel;
+    private float subZoom = 0.9F;
+    private float subYaw = 35.0F;
+    private float subPitch = 24.0F;
+    private boolean rotatingSubModel;
     private double lastMouseX;
     private double lastMouseY;
     private String hoveredBlock;
@@ -172,9 +179,13 @@ public final class DiagramScreen extends Screen {
         if (activeBlock != null && handleSideClick(mouseX, mouseY, button)) {
             return true;
         }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
+            panningMainModel = true;
+            return true;
+        }
         if (hoveredBlock != null && inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
             if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-                draggingModel = true;
+                rotatingMainModel = true;
                 return true;
             }
             if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
@@ -183,7 +194,7 @@ public final class DiagramScreen extends Screen {
             }
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
-            draggingModel = true;
+            rotatingMainModel = true;
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -203,9 +214,23 @@ public final class DiagramScreen extends Screen {
             activeStroke.points.add(new GraffitiStroke.Point((float) ((mouseX - noteX) / noteW), (float) ((mouseY - noteY) / noteH)));
             return true;
         }
-        if (draggingModel && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            yaw += (float) (mouseX - lastMouseX) * 0.55F;
-            pitch = Math.max(-80.0F, Math.min(80.0F, pitch + (float) (mouseY - lastMouseY) * 0.55F));
+        if (rotatingSubModel && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            subYaw += (float) (mouseX - lastMouseX) * 0.55F;
+            subPitch = Math.max(-80.0F, Math.min(80.0F, subPitch + (float) (mouseY - lastMouseY) * 0.55F));
+            lastMouseX = mouseX;
+            lastMouseY = mouseY;
+            return true;
+        }
+        if (rotatingMainModel && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            mainYaw += (float) (mouseX - lastMouseX) * 0.55F;
+            mainPitch = Math.max(-80.0F, Math.min(80.0F, mainPitch + (float) (mouseY - lastMouseY) * 0.55F));
+            lastMouseX = mouseX;
+            lastMouseY = mouseY;
+            return true;
+        }
+        if (panningMainModel && button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+            mainPanX += (float) (mouseX - lastMouseX);
+            mainPanY += (float) (mouseY - lastMouseY);
             lastMouseX = mouseX;
             lastMouseY = mouseY;
             return true;
@@ -215,7 +240,9 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        draggingModel = false;
+        rotatingMainModel = false;
+        panningMainModel = false;
+        rotatingSubModel = false;
         if (draggingBrushSlider) {
             draggingBrushSlider = false;
             return true;
@@ -239,7 +266,11 @@ public final class DiagramScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
-            zoom = Math.max(0.35F, Math.min(3.0F, zoom + (float) scrollY * 0.08F));
+            mainZoom = Math.max(0.35F, Math.min(3.0F, mainZoom + (float) scrollY * 0.08F));
+            return true;
+        }
+        if (activeBlock != null && inExpandedSubModel(mouseX, mouseY)) {
+            subZoom = Math.max(0.35F, Math.min(3.0F, subZoom + (float) scrollY * 0.08F));
             return true;
         }
         if (activeBlock != null && inRect(mouseX, mouseY, subTagsX(), subTagsY(), subTagsViewportW(), subTagsViewportH())) {
@@ -453,7 +484,7 @@ public final class DiagramScreen extends Screen {
         if (hoveredBlock != null && !hoveredBlock.equals(activeBlock)) {
             overlays.add(blockOverlay(hoveredBlock, 0xFFFFFF55));
         }
-        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, peeledLayers, null, overlays);
+        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, peeledLayers, null, overlays, mainPanX, mainPanY);
     }
 
     private List<ClientSceneRenderer.BoundsOverlay> subSelectionOverlays() {
@@ -659,6 +690,30 @@ public final class DiagramScreen extends Screen {
         graphics.fill(trackX, thumbY, trackX + 5, thumbY + thumbH, 0xFF7B5A2E);
     }
 
+    private boolean inExpandedSubModel(double mouseX, double mouseY) {
+        int[] rect = expandedSubModelRect();
+        return rect != null
+                && inRect(mouseX, mouseY, subTagsX(), subTagsY(), subTagsViewportW(), subTagsViewportH())
+                && inRect(mouseX, mouseY, rect[0], rect[1], rect[2], rect[3]);
+    }
+
+    private int[] expandedSubModelRect() {
+        if (activeBlock == null || expandedSubId == null) {
+            return null;
+        }
+        int x = subTagsX();
+        int y = subTagsY();
+        int viewportW = subTagsViewportW();
+        int tagY = y - subTagScroll;
+        for (SubSelection subSelection : SelectionAlgorithms.subSelectionsAt(ownerFor(activeBlock), activeBlock)) {
+            if (isSubTagExpanded(subSelection)) {
+                return new int[]{x + 8, tagY + 28, Math.max(40, viewportW - 16), 82};
+            }
+            tagY += subTagHeight(subSelection);
+        }
+        return null;
+    }
+
     private void drawSubModel(GuiGraphics graphics, MainSelection owner, SubSelection subSelection, int x, int y, int w, int h) {
         graphics.fill(x, y, x + w, y + h, 0x66FFFFFF);
         graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
@@ -670,7 +725,7 @@ public final class DiagramScreen extends Screen {
                 blocks.add(block);
             }
         }
-        ClientSceneRenderer.render(graphics, blocks, renderBounds, x + 2, y + 2, w - 4, h - 4, 0.9F, yaw, pitch, 0, null);
+        ClientSceneRenderer.render(graphics, blocks, renderBounds, x + 2, y + 2, w - 4, h - 4, subZoom, subYaw, subPitch, 0, null);
     }
 
     private List<SubSelection> connectedSubSelections(MainSelection owner, SubSelection seed) {
@@ -818,6 +873,10 @@ public final class DiagramScreen extends Screen {
             expandedSubId = null;
             subTagScroll = 0;
             init();
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && inExpandedSubModel(mouseX, mouseY)) {
+            rotatingSubModel = true;
             return true;
         }
         int colorX = noteX + noteW + 18;
@@ -1047,9 +1106,9 @@ public final class DiagramScreen extends Screen {
         }
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, peeledLayers), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch);
+        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, peeledLayers), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, mainPanX, mainPanY);
         projected.sort(Comparator.comparingDouble(ClientSceneRenderer.ProjectedBlock::depth).reversed());
-        int radius = ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, zoom);
+        int radius = ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, mainZoom);
         for (ClientSceneRenderer.ProjectedBlock block : projected) {
             if (Math.abs(mouseX - block.x()) <= radius && Math.abs(mouseY - block.y()) <= radius) {
                 return block.sceneBlock().block().pos;
@@ -1247,7 +1306,7 @@ public final class DiagramScreen extends Screen {
 
     private void exportPngClientSide() {
         try {
-            Path path = ClientPngExporter.export(selection, contextDatabase, portable, yaw, pitch, peeledLayers);
+            Path path = ClientPngExporter.export(selection, contextDatabase, portable, mainYaw, mainPitch, peeledLayers);
             Component message = Component.translatable("message.neostructuremapper.png_exported", String.valueOf(path.getFileName()));
             Minecraft.getInstance().player.displayClientMessage(message, true);
             showNotice(message, false);
