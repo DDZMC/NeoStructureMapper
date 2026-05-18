@@ -6,11 +6,13 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.data.MainSelection;
+import com.neostructuremapper.data.PositionKey;
 import com.neostructuremapper.data.SavedBlock;
 import com.neostructuremapper.data.SelectionAlgorithms;
 import com.neostructuremapper.data.SelectionBounds;
 import com.neostructuremapper.data.SelectionDatabase;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,9 +21,22 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.lighting.LevelLightEngine;
+import net.minecraft.world.level.material.FluidState;
+import net.neoforged.neoforge.client.RenderTypeHelper;
+import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
 
 public final class ClientSceneRenderer {
@@ -69,6 +84,16 @@ public final class ClientSceneRenderer {
 
     public static List<ProjectedBlock> project(List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch) {
         List<ProjectedBlock> projected = new ArrayList<>();
+        for (SceneBlock block : blocks) {
+            BlockPos pos = block.block.blockPos();
+            ProjectedPoint point = projectPoint(bounds, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F, areaX, areaY, areaW, areaH, zoom, yaw, pitch);
+            projected.add(new ProjectedBlock(block, point.x, point.y, point.depth));
+        }
+        projected.sort((a, b) -> Float.compare(a.depth, b.depth));
+        return projected;
+    }
+
+    public static ProjectedPoint projectPoint(SelectionBounds bounds, float worldX, float worldY, float worldZ, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch) {
         float scale = scale(bounds, areaW, areaH, zoom);
         float centerX = areaX + areaW / 2.0F;
         float centerY = areaY + areaH / 2.0F;
@@ -81,26 +106,37 @@ public final class ClientSceneRenderer {
         float boundsCenterX = (bounds.minX() + bounds.maxX() + 1) / 2.0F;
         float boundsCenterY = (bounds.minY() + bounds.maxY() + 1) / 2.0F;
         float boundsCenterZ = (bounds.minZ() + bounds.maxZ() + 1) / 2.0F;
-        for (SceneBlock block : blocks) {
-            BlockPos pos = block.block.blockPos();
-            float x = pos.getX() + 0.5F - boundsCenterX;
-            float y = pos.getY() + 0.5F - boundsCenterY;
-            float z = pos.getZ() + 0.5F - boundsCenterZ;
-            float rx = x * cosY + z * sinY;
-            float rz = -x * sinY + z * cosY;
-            float ry = y * cosP - rz * sinP;
-            float depth = y * sinP + rz * cosP;
-            int sx = Math.round(centerX + rx * scale);
-            int sy = Math.round(centerY - ry * scale);
-            projected.add(new ProjectedBlock(block, sx, sy, depth));
-        }
-        projected.sort((a, b) -> Float.compare(a.depth, b.depth));
-        return projected;
+        float x = worldX - boundsCenterX;
+        float y = worldY - boundsCenterY;
+        float z = worldZ - boundsCenterZ;
+        float rx = x * cosY + z * sinY;
+        float rz = -x * sinY + z * cosY;
+        float ry = y * cosP - rz * sinP;
+        float depth = y * sinP + rz * cosP;
+        return new ProjectedPoint(Math.round(centerX + rx * scale), Math.round(centerY - ry * scale), depth);
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int onionLayer, String highlightedKey) {
         Map<String, Integer> depths = shellDepths(blocks);
-        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, (block, depth, maxDepth) -> depth < onionLayer ? NSMConfig.ONION_TRANSPARENCY.get().floatValue() : 1.0F, depths, true);
+        int maxDepth = SelectionAlgorithms.maxDepth(depths);
+        int peeledDepth = Math.max(0, Math.min(onionLayer, maxDepth));
+        List<SceneBlock> hidden = new ArrayList<>();
+        List<SceneBlock> visible = new ArrayList<>();
+        for (SceneBlock block : blocks) {
+            if (depths.getOrDefault(block.block.pos, 0) < peeledDepth) {
+                hidden.add(block);
+            } else {
+                visible.add(block);
+            }
+        }
+        List<RenderGroup> groups = new ArrayList<>();
+        if (!visible.isEmpty()) {
+            groups.add(new RenderGroup(visible, visible, 1.0F));
+        }
+        if (!hidden.isEmpty()) {
+            groups.add(new RenderGroup(hidden, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+        }
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, true);
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider) {
@@ -108,19 +144,72 @@ public final class ClientSceneRenderer {
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor) {
-        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, shellDepths(blocks), scissor);
+        renderAlphaGroups(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, shellDepths(blocks), scissor);
+    }
+
+    public static void renderPngOnion(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch) {
+        Map<String, Integer> depths = shellDepths(blocks);
+        int maxDepth = SelectionAlgorithms.maxDepth(depths);
+        List<RenderGroup> groups = new ArrayList<>();
+        for (int depth = maxDepth; depth >= 0; depth--) {
+            List<SceneBlock> layer = blocksAtDepth(blocks, depths, depth);
+            if (layer.isEmpty()) {
+                continue;
+            }
+            if (depth == maxDepth) {
+                groups.add(new RenderGroup(layer, layer, 1.0F));
+            } else {
+                groups.add(new RenderGroup(layer, blocksAtLeastDepth(blocks, depths, depth), NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+            }
+        }
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, false);
     }
 
     public static int pickRadius(SelectionBounds bounds, int areaW, int areaH, float zoom) {
         return Math.max(10, Math.round(scale(bounds, areaW, areaH, zoom) * 0.62F));
     }
 
-    private static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, Map<String, Integer> depths, boolean scissor) {
-        if (blocks.isEmpty()) {
+    public static List<SceneBlock> pickableBlocks(List<SceneBlock> blocks, int onionLayer) {
+        Map<String, Integer> depths = shellDepths(blocks);
+        int maxDepth = SelectionAlgorithms.maxDepth(depths);
+        int peeledDepth = Math.max(0, Math.min(onionLayer, maxDepth));
+        List<SceneBlock> result = new ArrayList<>();
+        for (SceneBlock block : blocks) {
+            if (depths.getOrDefault(block.block.pos, 0) >= peeledDepth) {
+                result.add(block);
+            }
+        }
+        return result;
+    }
+
+    private static void renderAlphaGroups(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, Map<String, Integer> depths, boolean scissor) {
+        int maxDepth = SelectionAlgorithms.maxDepth(depths);
+        List<SceneBlock> opaque = new ArrayList<>();
+        List<SceneBlock> transparent = new ArrayList<>();
+        for (SceneBlock block : blocks) {
+            int depth = depths.getOrDefault(block.block.pos, 0);
+            float alpha = Math.max(0.0F, Math.min(1.0F, alphaProvider.alpha(block, depth, maxDepth)));
+            if (alpha >= 0.999F) {
+                opaque.add(block);
+            } else if (alpha > 0.01F) {
+                transparent.add(block);
+            }
+        }
+        List<RenderGroup> groups = new ArrayList<>();
+        if (!opaque.isEmpty()) {
+            groups.add(new RenderGroup(opaque, blocks, 1.0F));
+        }
+        if (!transparent.isEmpty()) {
+            groups.add(new RenderGroup(transparent, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+        }
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, scissor);
+    }
+
+    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, boolean scissor) {
+        if (groups.isEmpty()) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
-        int maxDepth = SelectionAlgorithms.maxDepth(depths);
         float scale = scale(bounds, areaW, areaH, zoom);
         float boundsCenterX = (bounds.minX() + bounds.maxX() + 1) / 2.0F;
         float boundsCenterY = (bounds.minY() + bounds.maxY() + 1) / 2.0F;
@@ -140,23 +229,28 @@ public final class ClientSceneRenderer {
         pose.scale(scale, -scale, scale);
         pose.mulPose(Axis.XP.rotationDegrees(pitch));
         pose.mulPose(Axis.YP.rotationDegrees(yaw));
-        for (SceneBlock block : blocks) {
-            int depth = depths.getOrDefault(block.block.pos, 0);
-            float alpha = Math.max(0.0F, Math.min(1.0F, alphaProvider.alpha(block, depth, maxDepth)));
-            if (alpha >= 0.999F) {
-                renderBlock(graphics, minecraft, pose, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, 1.0F);
+        for (RenderGroup group : groups) {
+            if (group.alpha >= 0.999F) {
+                CullingBlockView cullingView = new CullingBlockView(group.cullBlocks, minecraft);
+                for (SceneBlock block : group.renderBlocks) {
+                    renderBlock(graphics, minecraft, pose, cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, 1.0F);
+                }
             }
         }
         graphics.flush();
         RenderSystem.depthMask(false);
-        List<SceneBlock> transparent = new ArrayList<>(blocks);
-        transparent.sort((a, b) -> Float.compare(projectDepth(b, bounds, yaw, pitch), projectDepth(a, bounds, yaw, pitch)));
-        for (SceneBlock block : transparent) {
-            int depth = depths.getOrDefault(block.block.pos, 0);
-            float alpha = Math.max(0.0F, Math.min(1.0F, alphaProvider.alpha(block, depth, maxDepth)));
-            if (alpha > 0.01F && alpha < 0.999F) {
-                renderBlock(graphics, minecraft, pose, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, alpha);
+        List<RenderItem> transparent = new ArrayList<>();
+        for (RenderGroup group : groups) {
+            if (group.alpha > 0.01F && group.alpha < 0.999F) {
+                CullingBlockView cullingView = new CullingBlockView(group.cullBlocks, minecraft);
+                for (SceneBlock block : group.renderBlocks) {
+                    transparent.add(new RenderItem(block, cullingView, group.alpha));
+                }
             }
+        }
+        transparent.sort((a, b) -> Float.compare(projectDepth(b.block, bounds, yaw, pitch), projectDepth(a.block, bounds, yaw, pitch)));
+        for (RenderItem item : transparent) {
+            renderBlock(graphics, minecraft, pose, item.cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, item.block, item.alpha);
         }
         graphics.flush();
         RenderSystem.depthMask(true);
@@ -170,8 +264,9 @@ public final class ClientSceneRenderer {
         }
     }
 
-    private static void renderBlock(GuiGraphics graphics, Minecraft minecraft, PoseStack pose, float boundsCenterX, float boundsCenterY, float boundsCenterZ, String highlightedKey, SceneBlock block, float alpha) {
-        if (block.block.blockState().getRenderShape() == RenderShape.INVISIBLE) {
+    private static void renderBlock(GuiGraphics graphics, Minecraft minecraft, PoseStack pose, CullingBlockView cullingView, float boundsCenterX, float boundsCenterY, float boundsCenterZ, String highlightedKey, SceneBlock block, float alpha) {
+        BlockState state = block.block.blockState();
+        if (state.getRenderShape() == RenderShape.INVISIBLE) {
             return;
         }
         pose.pushPose();
@@ -181,11 +276,20 @@ public final class ClientSceneRenderer {
             pose.translate(-0.025F, -0.025F, -0.025F);
             pose.scale(1.05F, 1.05F, 1.05F);
         }
-        if (alpha < 0.999F) {
-            MultiBufferSource source = renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(RenderType.translucent()), Math.round(alpha * 255.0F));
-            minecraft.getBlockRenderer().renderSingleBlock(block.block.blockState(), pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, net.neoforged.neoforge.client.model.data.ModelData.EMPTY, RenderType.translucent());
+        BlockRenderDispatcher dispatcher = minecraft.getBlockRenderer();
+        if (state.getRenderShape() == RenderShape.MODEL) {
+            var model = dispatcher.getBlockModel(state);
+            for (RenderType chunkRenderType : model.getRenderTypes(state, RandomSource.create(42L), ModelData.EMPTY)) {
+                RenderType bufferType = alpha < 0.999F ? RenderType.translucent() : RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
+                VertexConsumer consumer = graphics.bufferSource().getBuffer(bufferType);
+                if (alpha < 0.999F) {
+                    consumer = new AlphaVertexConsumer(consumer, Math.round(alpha * 255.0F));
+                }
+                dispatcher.renderBatched(state, pos, cullingView, pose, consumer, true, RandomSource.create(), ModelData.EMPTY, chunkRenderType);
+            }
         } else {
-            minecraft.getBlockRenderer().renderSingleBlock(block.block.blockState(), pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            MultiBufferSource source = alpha < 0.999F ? renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(RenderType.translucent()), Math.round(alpha * 255.0F)) : graphics.bufferSource();
+            dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, alpha < 0.999F ? RenderType.translucent() : null);
         }
         pose.popPose();
     }
@@ -253,10 +357,106 @@ public final class ClientSceneRenderer {
         return SelectionAlgorithms.shellDepths(saved);
     }
 
+    private static List<SceneBlock> blocksAtDepth(List<SceneBlock> blocks, Map<String, Integer> depths, int wantedDepth) {
+        List<SceneBlock> result = new ArrayList<>();
+        for (SceneBlock block : blocks) {
+            if (depths.getOrDefault(block.block.pos, 0) == wantedDepth) {
+                result.add(block);
+            }
+        }
+        return result;
+    }
+
+    private static List<SceneBlock> blocksAtLeastDepth(List<SceneBlock> blocks, Map<String, Integer> depths, int minimumDepth) {
+        List<SceneBlock> result = new ArrayList<>();
+        for (SceneBlock block : blocks) {
+            if (depths.getOrDefault(block.block.pos, 0) >= minimumDepth) {
+                result.add(block);
+            }
+        }
+        return result;
+    }
+
+    private record RenderGroup(List<SceneBlock> renderBlocks, Collection<SceneBlock> cullBlocks, float alpha) {
+    }
+
+    private record RenderItem(SceneBlock block, CullingBlockView cullingView, float alpha) {
+    }
+
+    private static final class CullingBlockView implements BlockAndTintGetter {
+        private final Map<BlockPos, BlockState> states = new LinkedHashMap<>();
+        private final Minecraft minecraft;
+
+        private CullingBlockView(Collection<SceneBlock> blocks, Minecraft minecraft) {
+            this.minecraft = minecraft;
+            for (SceneBlock block : blocks) {
+                states.put(PositionKey.parse(block.block.pos), block.block.blockState());
+            }
+        }
+
+        @Override
+        public float getShade(Direction direction, boolean shade) {
+            return minecraft.level == null ? 1.0F : minecraft.level.getShade(direction, shade);
+        }
+
+        @Override
+        public LevelLightEngine getLightEngine() {
+            return minecraft.level == null ? null : minecraft.level.getLightEngine();
+        }
+
+        @Override
+        public int getBlockTint(BlockPos pos, ColorResolver resolver) {
+            return minecraft.level == null ? 0xFFFFFFFF : minecraft.level.getBlockTint(pos, resolver);
+        }
+
+        @Override
+        public int getBrightness(LightLayer lightLayer, BlockPos pos) {
+            return 15;
+        }
+
+        @Override
+        public int getRawBrightness(BlockPos pos, int amount) {
+            return 15;
+        }
+
+        @Override
+        public boolean canSeeSky(BlockPos pos) {
+            return true;
+        }
+
+        @Override
+        public BlockEntity getBlockEntity(BlockPos pos) {
+            return null;
+        }
+
+        @Override
+        public BlockState getBlockState(BlockPos pos) {
+            return states.getOrDefault(pos, Blocks.AIR.defaultBlockState());
+        }
+
+        @Override
+        public FluidState getFluidState(BlockPos pos) {
+            return getBlockState(pos).getFluidState();
+        }
+
+        @Override
+        public int getHeight() {
+            return minecraft.level == null ? 384 : minecraft.level.getHeight();
+        }
+
+        @Override
+        public int getMinBuildHeight() {
+            return minecraft.level == null ? -64 : minecraft.level.getMinBuildHeight();
+        }
+    }
+
     public record SceneBlock(SavedBlock block, MainSelection owner) {
     }
 
     public record ProjectedBlock(SceneBlock sceneBlock, int x, int y, float depth) {
+    }
+
+    public record ProjectedPoint(int x, int y, float depth) {
     }
 
     @FunctionalInterface

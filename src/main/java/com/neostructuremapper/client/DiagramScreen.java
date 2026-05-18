@@ -54,6 +54,9 @@ public final class DiagramScreen extends Screen {
     private Tool drawTool = Tool.TEXT;
     private float brushSize = 4.0F;
     private GraffitiStroke activeStroke;
+    private boolean erasingGraffiti;
+    private boolean graffitiErased;
+    private boolean draggingBrushSlider;
     private String renamingMain;
     private Integer renamingSub;
     private boolean tagExpanded;
@@ -168,6 +171,14 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (draggingBrushSlider) {
+            updateBrushSizeFromMouse(mouseX);
+            return true;
+        }
+        if (activeBlock != null && erasingGraffiti && inRect(mouseX, mouseY, noteX, noteY, noteW, noteH)) {
+            graffitiErased |= eraseGraffitiAt(mouseX, mouseY);
+            return true;
+        }
         if (activeBlock != null && activeStroke != null && inRect(mouseX, mouseY, noteX, noteY, noteW, noteH)) {
             activeStroke.points.add(new GraffitiStroke.Point((float) ((mouseX - noteX) / noteW), (float) ((mouseY - noteY) / noteH)));
             return true;
@@ -185,9 +196,21 @@ public final class DiagramScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         draggingModel = false;
+        if (draggingBrushSlider) {
+            draggingBrushSlider = false;
+            return true;
+        }
         if (activeStroke != null) {
             saveActiveAnnotation();
             activeStroke = null;
+            return true;
+        }
+        if (erasingGraffiti) {
+            if (graffitiErased) {
+                saveActiveAnnotation();
+            }
+            erasingGraffiti = false;
+            graffitiErased = false;
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
@@ -199,7 +222,7 @@ public final class DiagramScreen extends Screen {
             zoom = Math.max(0.35F, Math.min(3.0F, zoom + (float) scrollY * 0.08F));
             return true;
         }
-        if (activeBlock != null && inRect(mouseX, mouseY, noteX + noteW + 18, noteY + 296, 54, 16)) {
+        if (activeBlock != null && showBrushSlider() && inRect(mouseX, mouseY, brushSliderX() - 4, brushSliderY(), brushSliderW() + 8, brushSliderH())) {
             brushSize = Math.max(1.0F, Math.min(18.0F, brushSize + (float) scrollY));
             return true;
         }
@@ -337,22 +360,37 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawBoundsOverlay(GuiGraphics graphics, SelectionBounds bounds, int argb) {
-        List<ClientSceneRenderer.ProjectedBlock> points = new ArrayList<>();
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds modelBounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        for (ClientSceneRenderer.ProjectedBlock block : ClientSceneRenderer.project(blocks, modelBounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch)) {
-            if (bounds.containsKey(block.sceneBlock().block().pos)) {
-                points.add(block);
-            }
+        float minX = bounds.minX();
+        float minY = bounds.minY();
+        float minZ = bounds.minZ();
+        float maxX = bounds.maxX() + 1.0F;
+        float maxY = bounds.maxY() + 1.0F;
+        float maxZ = bounds.maxZ() + 1.0F;
+        ClientSceneRenderer.ProjectedPoint[] corners = {
+                ClientSceneRenderer.projectPoint(modelBounds, minX, minY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
+                ClientSceneRenderer.projectPoint(modelBounds, maxX, minY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
+                ClientSceneRenderer.projectPoint(modelBounds, maxX, minY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
+                ClientSceneRenderer.projectPoint(modelBounds, minX, minY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
+                ClientSceneRenderer.projectPoint(modelBounds, minX, maxY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
+                ClientSceneRenderer.projectPoint(modelBounds, maxX, maxY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
+                ClientSceneRenderer.projectPoint(modelBounds, maxX, maxY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
+                ClientSceneRenderer.projectPoint(modelBounds, minX, maxY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch)
+        };
+        int[][] edges = {
+                {0, 1}, {1, 2}, {2, 3}, {3, 0},
+                {4, 5}, {5, 6}, {6, 7}, {7, 4},
+                {0, 4}, {1, 5}, {2, 6}, {3, 7}
+        };
+        int color = 0xFF000000 | (argb & 0x00FFFFFF);
+        graphics.enableScissor(modelX, modelY, modelX + modelW, modelY + modelH);
+        for (int[] edge : edges) {
+            ClientSceneRenderer.ProjectedPoint a = corners[edge[0]];
+            ClientSceneRenderer.ProjectedPoint b = corners[edge[1]];
+            drawThickLine(graphics, a.x(), a.y(), b.x(), b.y(), 2, color);
         }
-        if (points.isEmpty()) {
-            return;
-        }
-        int minX = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::x).min().orElse(modelX);
-        int maxX = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::x).max().orElse(modelX);
-        int minY = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::y).min().orElse(modelY);
-        int maxY = points.stream().mapToInt(ClientSceneRenderer.ProjectedBlock::y).max().orElse(modelY);
-        graphics.renderOutline(minX - 12, minY - 12, maxX - minX + 24, maxY - minY + 24, 0xFF000000 | (argb & 0x00FFFFFF));
+        graphics.disableScissor();
     }
 
     private void drawFooter(GuiGraphics graphics) {
@@ -411,6 +449,15 @@ public final class DiagramScreen extends Screen {
         drawMiniButton(graphics, x - 10, by + 44, 34, 16, "笔", drawTool == Tool.PEN);
         drawMiniButton(graphics, x - 10, by + 64, 34, 16, "擦", drawTool == Tool.ERASER);
         graphics.drawString(font, "粗 " + Math.round(brushSize), x - 12, by + 88, 0xFF4C3218, false);
+        if (showBrushSlider()) {
+            int sx = brushSliderX();
+            int sy = brushSliderY();
+            int sw = brushSliderW();
+            graphics.fill(sx, sy + 7, sx + sw, sy + 10, 0xFF9B7540);
+            int knobX = sx + Math.round((brushSize - 1.0F) / 17.0F * sw);
+            graphics.fill(knobX - 3, sy + 3, knobX + 4, sy + 14, 0xFFFFD37A);
+            graphics.renderOutline(knobX - 3, sy + 3, 7, 11, 0xFF7B5A2E);
+        }
     }
 
     private void drawMiniButton(GuiGraphics graphics, int x, int y, int w, int h, String label, boolean selected) {
@@ -586,13 +633,18 @@ public final class DiagramScreen extends Screen {
             drawTool = drawTool == Tool.ERASER ? Tool.TEXT : Tool.ERASER;
             return true;
         }
+        if (showBrushSlider() && inRect(mouseX, mouseY, brushSliderX() - 4, brushSliderY(), brushSliderW() + 8, brushSliderH())) {
+            draggingBrushSlider = true;
+            updateBrushSizeFromMouse(mouseX);
+            return true;
+        }
         if (inRect(mouseX, mouseY, noteX, noteY, noteW, noteH) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (drawTool == Tool.TEXT) {
                 noteCursor = cursorFromMouse(mouseX, mouseY);
                 adoptStyleAtCursor();
             } else if (drawTool == Tool.ERASER) {
-                activeAnnotation().graffiti.clear();
-                saveActiveAnnotation();
+                erasingGraffiti = true;
+                graffitiErased = eraseGraffitiAt(mouseX, mouseY);
             } else {
                 activeStroke = new GraffitiStroke(SelectionAlgorithms.dyeColor(selectedColorIndex), brushSize);
                 activeStroke.points.add(new GraffitiStroke.Point((float) ((mouseX - noteX) / noteW), (float) ((mouseY - noteY) / noteH)));
@@ -601,6 +653,113 @@ public final class DiagramScreen extends Screen {
             return true;
         }
         return handleTagClick(mouseX, mouseY, button);
+    }
+
+    private boolean showBrushSlider() {
+        return drawTool == Tool.PEN || drawTool == Tool.ERASER;
+    }
+
+    private int brushSliderX() {
+        return noteX + noteW + 6;
+    }
+
+    private int brushSliderY() {
+        return noteY + 334;
+    }
+
+    private int brushSliderW() {
+        return 44;
+    }
+
+    private int brushSliderH() {
+        return 18;
+    }
+
+    private void updateBrushSizeFromMouse(double mouseX) {
+        float amount = (float) ((mouseX - brushSliderX()) / brushSliderW());
+        amount = Math.max(0.0F, Math.min(1.0F, amount));
+        brushSize = 1.0F + amount * 17.0F;
+    }
+
+    private boolean eraseGraffitiAt(double mouseX, double mouseY) {
+        BlockAnnotation annotation = activeAnnotation();
+        if (annotation.graffiti.isEmpty()) {
+            return false;
+        }
+        double radius = Math.max(2.0D, brushSize / 2.0D);
+        List<GraffitiStroke> replacement = new ArrayList<>();
+        boolean changed = false;
+        for (GraffitiStroke stroke : annotation.graffiti) {
+            List<GraffitiStroke.Point> run = new ArrayList<>();
+            GraffitiStroke.Point previous = null;
+            boolean previousErased = false;
+            for (GraffitiStroke.Point point : stroke.points) {
+                double threshold = radius + Math.max(1.0D, stroke.size / 2.0D);
+                boolean pointErased = distanceToPoint(mouseX, mouseY, point) <= threshold;
+                boolean segmentErased = previous != null && distanceToSegment(mouseX, mouseY, previous, point) <= threshold;
+                if (previous == null) {
+                    if (!pointErased) {
+                        run.add(point);
+                    } else {
+                        changed = true;
+                    }
+                } else if (pointErased || segmentErased) {
+                    addStrokeCopy(replacement, stroke, run);
+                    run = new ArrayList<>();
+                    if (!pointErased) {
+                        run.add(point);
+                    }
+                    changed = true;
+                } else {
+                    if (run.isEmpty() && !previousErased) {
+                        run.add(previous);
+                    }
+                    run.add(point);
+                }
+                previous = point;
+                previousErased = pointErased;
+            }
+            addStrokeCopy(replacement, stroke, run);
+        }
+        if (changed) {
+            annotation.graffiti.clear();
+            annotation.graffiti.addAll(replacement);
+        }
+        return changed;
+    }
+
+    private void addStrokeCopy(List<GraffitiStroke> strokes, GraffitiStroke source, List<GraffitiStroke.Point> points) {
+        if (points.isEmpty()) {
+            return;
+        }
+        GraffitiStroke copy = new GraffitiStroke(source.color, source.size);
+        copy.points.addAll(points);
+        strokes.add(copy);
+    }
+
+    private double distanceToPoint(double mouseX, double mouseY, GraffitiStroke.Point point) {
+        double dx = mouseX - (noteX + point.x() * noteW);
+        double dy = mouseY - (noteY + point.y() * noteH);
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    private double distanceToSegment(double mouseX, double mouseY, GraffitiStroke.Point a, GraffitiStroke.Point b) {
+        double ax = noteX + a.x() * noteW;
+        double ay = noteY + a.y() * noteH;
+        double bx = noteX + b.x() * noteW;
+        double by = noteY + b.y() * noteH;
+        double dx = bx - ax;
+        double dy = by - ay;
+        if (dx == 0.0D && dy == 0.0D) {
+            return Math.sqrt((mouseX - ax) * (mouseX - ax) + (mouseY - ay) * (mouseY - ay));
+        }
+        double t = ((mouseX - ax) * dx + (mouseY - ay) * dy) / (dx * dx + dy * dy);
+        t = Math.max(0.0D, Math.min(1.0D, t));
+        double px = ax + t * dx;
+        double py = ay + t * dy;
+        double ex = mouseX - px;
+        double ey = mouseY - py;
+        return Math.sqrt(ex * ex + ey * ey);
     }
 
     private boolean handleTagClick(double mouseX, double mouseY, int button) {
@@ -659,7 +818,7 @@ public final class DiagramScreen extends Screen {
         }
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch);
+        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, onionLayer), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch);
         projected.sort(Comparator.comparingDouble(ClientSceneRenderer.ProjectedBlock::depth).reversed());
         int radius = ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, zoom);
         for (ClientSceneRenderer.ProjectedBlock block : projected) {

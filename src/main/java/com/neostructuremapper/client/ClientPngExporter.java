@@ -117,6 +117,10 @@ public final class ClientPngExporter {
         NSMConfig.PngMode mode = NSMConfig.PNG_MODE.get();
         Map<String, Integer> depths = SelectionAlgorithms.shellDepths(savedBlocks(blocks));
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
+        if (mode == NSMConfig.PngMode.ONION) {
+            ClientSceneRenderer.renderPngOnion(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch);
+            return;
+        }
         ClientSceneRenderer.BlockAlpha alpha = switch (mode) {
             case SOLID -> (block, depth, deepest) -> 1.0F;
             case NOTED -> (block, depth, deepest) -> hasNote(block.owner(), block.block().pos) ? 1.0F : NSMConfig.ONION_TRANSPARENCY.get().floatValue();
