@@ -38,6 +38,7 @@ public final class DiagramScreen extends Screen {
     private MainSelection selection;
     private int peeledLayers;
     private boolean layerMode;
+    private Integer layerFocusY;
     private float mainZoom = 1.0F;
     private float mainYaw = 35.0F;
     private float mainPitch = 24.0F;
@@ -304,11 +305,19 @@ public final class DiagramScreen extends Screen {
         if (activeBlock != null && drawTool == Tool.TEXT && handleTextKey(keyCode)) {
             return true;
         }
-        if (!layerMode && keyCode == GLFW.GLFW_KEY_MINUS) {
+        if (keyCode == GLFW.GLFW_KEY_MINUS) {
+            if (layerMode) {
+                focusLowerLayer();
+                return true;
+            }
             peeledLayers = Math.min(SelectionAlgorithms.maxDepth(SelectionAlgorithms.shellDepths(savedBlocks())), peeledLayers + 1);
             return true;
         }
-        if (!layerMode && keyCode == GLFW.GLFW_KEY_EQUAL) {
+        if (keyCode == GLFW.GLFW_KEY_EQUAL) {
+            if (layerMode) {
+                focusHigherLayer();
+                return true;
+            }
             peeledLayers = Math.max(0, peeledLayers - 1);
             return true;
         }
@@ -536,9 +545,10 @@ public final class DiagramScreen extends Screen {
             overlays.add(blockOverlay(hoveredBlock, 0xFFFFFF55));
         }
         if (layerMode) {
-            Integer focusY = hoveredBlock == null ? null : PositionKey.parse(hoveredBlock).getY();
+            Integer focusY = normalizedLayerFocusY(bounds);
+            final Integer renderFocusY = focusY;
             float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY.get().floatValue();
-            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, null, focusY, (block, layerY) -> focusY == null || layerY == focusY ? 1.0F : transparentAlpha, false, true, overlays, mainPanX, mainPanY);
+            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, null, renderFocusY, (block, layerY) -> renderFocusY == null || layerY == renderFocusY ? 1.0F : transparentAlpha, false, true, overlays, mainPanX, mainPanY);
         } else {
             ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, peeledLayers, null, overlays, mainPanX, mainPanY);
         }
@@ -885,6 +895,7 @@ public final class DiagramScreen extends Screen {
     private boolean handleToolbarClick(double mouseX, double mouseY) {
         if (inRect(mouseX, mouseY, layerButtonX(), layerButtonY(), 28, 28)) {
             layerMode = !layerMode;
+            layerFocusY = null;
             exportMenu = false;
             return true;
         }
@@ -1168,12 +1179,13 @@ public final class DiagramScreen extends Screen {
         }
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
+        Integer focusY = normalizedLayerFocusY(bounds);
         List<ClientSceneRenderer.ProjectedBlock> projected = layerMode
-                ? ClientSceneRenderer.projectLayered(blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, mainPanX, mainPanY, null)
+                ? ClientSceneRenderer.projectLayered(blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, mainPanX, mainPanY, focusY)
                 : ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, peeledLayers), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, mainPanX, mainPanY);
         projected.sort(Comparator.comparingDouble(ClientSceneRenderer.ProjectedBlock::depth).reversed());
         int radius = layerMode
-                ? ClientSceneRenderer.pickRadiusLayered(bounds, modelW - 8, modelH - 8, mainZoom, null)
+                ? ClientSceneRenderer.pickRadiusLayered(bounds, modelW - 8, modelH - 8, mainZoom, focusY)
                 : ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, mainZoom);
         for (ClientSceneRenderer.ProjectedBlock block : projected) {
             if (Math.abs(mouseX - block.x()) <= radius && Math.abs(mouseY - block.y()) <= radius) {
@@ -1181,6 +1193,45 @@ public final class DiagramScreen extends Screen {
             }
         }
         return null;
+    }
+
+    private void focusLowerLayer() {
+        SelectionBounds bounds = currentSceneBounds();
+        Integer focusY = normalizedLayerFocusY(bounds);
+        if (focusY == null) {
+            layerFocusY = bounds.maxY();
+        } else if (focusY <= bounds.minY()) {
+            layerFocusY = null;
+        } else {
+            layerFocusY = focusY - 1;
+        }
+    }
+
+    private void focusHigherLayer() {
+        SelectionBounds bounds = currentSceneBounds();
+        Integer focusY = normalizedLayerFocusY(bounds);
+        if (focusY == null) {
+            layerFocusY = bounds.minY();
+        } else if (focusY >= bounds.maxY()) {
+            layerFocusY = null;
+        } else {
+            layerFocusY = focusY + 1;
+        }
+    }
+
+    private SelectionBounds currentSceneBounds() {
+        return ClientSceneRenderer.bounds(sceneBlocks(), selection.bounds);
+    }
+
+    private Integer normalizedLayerFocusY(SelectionBounds bounds) {
+        if (layerFocusY == null) {
+            return null;
+        }
+        if (layerFocusY < bounds.minY() || layerFocusY > bounds.maxY()) {
+            layerFocusY = null;
+            return null;
+        }
+        return layerFocusY;
     }
 
     private boolean handleTextKey(int keyCode) {

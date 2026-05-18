@@ -42,8 +42,8 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
 
 public final class ClientSceneRenderer {
-    private static final float LAYER_GAP = 0.5F;
-    private static final float LAYER_FOCUS_SHIFT = 0.5F;
+    private static final float LAYER_GAP = 1.0F;
+    private static final float LAYER_FOCUS_SHIFT = 1.0F;
     private static final YOffsetProvider ZERO_Y_OFFSET = y -> 0.0F;
 
     private ClientSceneRenderer() {
