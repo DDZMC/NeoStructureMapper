@@ -34,7 +34,7 @@ public final class DiagramScreen extends Screen {
     private final boolean portable;
     private final int sourceId;
     private final int selectedSlot;
-    private final SelectionDatabase contextDatabase;
+    private SelectionDatabase contextDatabase;
     private MainSelection selection;
     private int onionLayer;
     private float zoom = 1.0F;
@@ -87,6 +87,15 @@ public final class DiagramScreen extends Screen {
         this.portable = portable;
         this.sourceId = sourceId;
         this.selectedSlot = selectedSlot;
+        this.contextDatabase = contextJson == null || contextJson.isBlank() ? new SelectionDatabase() : DiagramDataCodec.databaseFromJson(contextJson);
+    }
+
+    public boolean isSameSource(boolean portable, int sourceId, int selectedSlot) {
+        return this.portable == portable && this.sourceId == sourceId && (!portable || this.selectedSlot == selectedSlot);
+    }
+
+    public void refreshData(MainSelection selection, String contextJson) {
+        this.selection = selection;
         this.contextDatabase = contextJson == null || contextJson.isBlank() ? new SelectionDatabase() : DiagramDataCodec.databaseFromJson(contextJson);
     }
 
