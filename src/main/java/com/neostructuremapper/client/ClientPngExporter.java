@@ -10,7 +10,6 @@ import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.data.BlockAnnotation;
 import com.neostructuremapper.data.InventoryEntry;
 import com.neostructuremapper.data.MainSelection;
-import com.neostructuremapper.data.SelectionAlgorithms;
 import com.neostructuremapper.data.SelectionBounds;
 import com.neostructuremapper.data.SelectionDatabase;
 import com.neostructuremapper.data.SelectionStorage;
@@ -35,6 +34,8 @@ import org.joml.Matrix4fStack;
 
 public final class ClientPngExporter {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+    private static final float FIXED_ISOMETRIC_YAW = 45.0F;
+    private static final float FIXED_ISOMETRIC_PITCH = 35.264F;
 
     private ClientPngExporter() {
     }
@@ -44,6 +45,8 @@ public final class ClientPngExporter {
         List<ClientSceneRenderer.SceneBlock> blocks = ClientSceneRenderer.collect(selection, context, portable);
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
         List<AnnotationBox> annotationBoxes = annotationBoxes(blocks);
+        float exportYaw = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_YAW : yaw;
+        float exportPitch = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_PITCH : pitch;
         int modelWidth = Math.max(720, (bounds.sizeX() + bounds.sizeZ()) * 42 + 260);
         int modelHeight = Math.max(520, bounds.sizeY() * 58 + (bounds.sizeX() + bounds.sizeZ()) * 22 + 220);
         int calloutWidth = annotationBoxes.isEmpty() ? 80 : 430;
@@ -79,8 +82,8 @@ public final class ClientPngExporter {
             int modelW = modelWidth - 80;
             int modelH = modelHeight - 124;
             drawExportInfo(graphics, selection, modelX, 24);
-            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, yaw, pitch, onionLayer);
-            drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, yaw, pitch);
+            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, onionLayer);
+            drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch);
             graphics.drawString(minecraft.font, NeoStructureMapper.MOD_NAME, width - 238, height - 34, 0x99614A2A, false);
             graphics.flush();
             try (NativeImage image = Screenshot.takeScreenshot(target)) {
@@ -115,18 +118,16 @@ public final class ClientPngExporter {
         graphics.fill(x, y, x + w, y + h, 0xDDF9EED3);
         graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
         NSMConfig.PngMode mode = NSMConfig.PNG_MODE.get();
-        Map<String, Integer> depths = SelectionAlgorithms.shellDepths(savedBlocks(blocks));
-        int maxDepth = SelectionAlgorithms.maxDepth(depths);
+        List<ClientSceneRenderer.BoundsOverlay> overlays = boundsOverlays(selection);
         if (mode == NSMConfig.PngMode.ONION) {
-            ClientSceneRenderer.renderPngOnion(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch);
+            ClientSceneRenderer.renderPngOnion(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, overlays);
             return;
         }
-        ClientSceneRenderer.BlockAlpha alpha = switch (mode) {
-            case SOLID -> (block, depth, deepest) -> 1.0F;
-            case NOTED -> (block, depth, deepest) -> hasNote(block.owner(), block.block().pos) ? 1.0F : NSMConfig.ONION_TRANSPARENCY.get().floatValue();
-            case ONION -> (block, depth, deepest) -> depth == maxDepth ? 1.0F : NSMConfig.ONION_TRANSPARENCY.get().floatValue();
-        };
-        ClientSceneRenderer.render(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, alpha, false);
+        if (mode == NSMConfig.PngMode.NOTED) {
+            ClientSceneRenderer.renderPngNoted(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, block -> hasNote(block.owner(), block.block().pos), overlays);
+            return;
+        }
+        ClientSceneRenderer.render(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, (block, depth, deepest) -> 1.0F, false, overlays);
     }
 
     private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y) {
@@ -229,12 +230,12 @@ public final class ClientPngExporter {
         return result;
     }
 
-    private static List<com.neostructuremapper.data.SavedBlock> savedBlocks(List<ClientSceneRenderer.SceneBlock> blocks) {
-        List<com.neostructuremapper.data.SavedBlock> saved = new ArrayList<>();
-        for (ClientSceneRenderer.SceneBlock block : blocks) {
-            saved.add(block.block());
+    private static List<ClientSceneRenderer.BoundsOverlay> boundsOverlays(MainSelection selection) {
+        List<ClientSceneRenderer.BoundsOverlay> overlays = new ArrayList<>();
+        for (SubSelection subSelection : selection.subSelections) {
+            overlays.add(new ClientSceneRenderer.BoundsOverlay(subSelection.bounds, subSelection.colorArgb));
         }
-        return saved;
+        return overlays;
     }
 
     private record AnnotationBox(String posKey, MainSelection owner, List<InventoryEntry> inventory) {

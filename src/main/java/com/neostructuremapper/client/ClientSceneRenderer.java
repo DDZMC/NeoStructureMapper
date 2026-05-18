@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -35,6 +36,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.RenderTypeHelper;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
@@ -117,6 +119,10 @@ public final class ClientSceneRenderer {
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int onionLayer, String highlightedKey) {
+        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, onionLayer, highlightedKey, List.of());
+    }
+
+    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int onionLayer, String highlightedKey, List<BoundsOverlay> overlays) {
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
         int peeledDepth = Math.max(0, Math.min(onionLayer, maxDepth));
@@ -136,7 +142,7 @@ public final class ClientSceneRenderer {
         if (!hidden.isEmpty()) {
             groups.add(new RenderGroup(hidden, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
         }
-        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, true);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true);
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider) {
@@ -144,10 +150,34 @@ public final class ClientSceneRenderer {
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor) {
-        renderAlphaGroups(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, shellDepths(blocks), scissor);
+        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, scissor, List.of());
     }
 
-    public static void renderPngOnion(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch) {
+    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor, List<BoundsOverlay> overlays) {
+        renderAlphaGroups(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, shellDepths(blocks), overlays, scissor);
+    }
+
+    public static void renderPngNoted(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, BlockSelector notedSelector, List<BoundsOverlay> overlays) {
+        List<SceneBlock> opaque = new ArrayList<>();
+        List<SceneBlock> transparent = new ArrayList<>();
+        for (SceneBlock block : blocks) {
+            if (notedSelector.test(block)) {
+                opaque.add(block);
+            } else {
+                transparent.add(block);
+            }
+        }
+        List<RenderGroup> groups = new ArrayList<>();
+        if (!opaque.isEmpty()) {
+            groups.add(new RenderGroup(opaque, List.of(), 1.0F));
+        }
+        if (!transparent.isEmpty()) {
+            groups.add(new RenderGroup(transparent, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
+        }
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, overlays, false);
+    }
+
+    public static void renderPngOnion(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, List<BoundsOverlay> overlays) {
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
         List<RenderGroup> groups = new ArrayList<>();
@@ -162,7 +192,7 @@ public final class ClientSceneRenderer {
                 groups.add(new RenderGroup(layer, blocksAtLeastDepth(blocks, depths, depth), NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
             }
         }
-        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, false);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, overlays, false);
     }
 
     public static int pickRadius(SelectionBounds bounds, int areaW, int areaH, float zoom) {
@@ -182,7 +212,7 @@ public final class ClientSceneRenderer {
         return result;
     }
 
-    private static void renderAlphaGroups(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, Map<String, Integer> depths, boolean scissor) {
+    private static void renderAlphaGroups(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, Map<String, Integer> depths, List<BoundsOverlay> overlays, boolean scissor) {
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
         List<SceneBlock> opaque = new ArrayList<>();
         List<SceneBlock> transparent = new ArrayList<>();
@@ -202,10 +232,10 @@ public final class ClientSceneRenderer {
         if (!transparent.isEmpty()) {
             groups.add(new RenderGroup(transparent, blocks, NSMConfig.ONION_TRANSPARENCY.get().floatValue()));
         }
-        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, scissor);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor);
     }
 
-    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, boolean scissor) {
+    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor) {
         if (groups.isEmpty()) {
             return;
         }
@@ -253,6 +283,8 @@ public final class ClientSceneRenderer {
             renderBlock(graphics, minecraft, pose, item.cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, item.block, item.alpha);
         }
         graphics.flush();
+        renderBoundsOverlays(graphics, pose, overlays, boundsCenterX, boundsCenterY, boundsCenterZ);
+        graphics.flush();
         RenderSystem.depthMask(true);
         RenderSystem.clear(256, Minecraft.ON_OSX);
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
@@ -261,6 +293,30 @@ public final class ClientSceneRenderer {
         pose.popPose();
         if (scissor) {
             graphics.disableScissor();
+        }
+    }
+
+    private static void renderBoundsOverlays(GuiGraphics graphics, PoseStack pose, List<BoundsOverlay> overlays, float boundsCenterX, float boundsCenterY, float boundsCenterZ) {
+        if (overlays.isEmpty()) {
+            return;
+        }
+        VertexConsumer consumer = graphics.bufferSource().getBuffer(RenderType.lines());
+        for (BoundsOverlay overlay : overlays) {
+            int color = overlay.argb;
+            float r = ((color >> 16) & 255) / 255.0F;
+            float g = ((color >> 8) & 255) / 255.0F;
+            float b = (color & 255) / 255.0F;
+            float a = ((color >>> 24) & 255) / 255.0F;
+            SelectionBounds boxBounds = overlay.bounds;
+            double epsilon = 0.004D;
+            AABB box = new AABB(
+                    boxBounds.minX() - boundsCenterX - epsilon,
+                    boxBounds.minY() - boundsCenterY - epsilon,
+                    boxBounds.minZ() - boundsCenterZ - epsilon,
+                    boxBounds.maxX() + 1.0D - boundsCenterX + epsilon,
+                    boxBounds.maxY() + 1.0D - boundsCenterY + epsilon,
+                    boxBounds.maxZ() + 1.0D - boundsCenterZ + epsilon);
+            LevelRenderer.renderLineBox(pose, consumer, box, r, g, b, Math.max(a, 0.88F));
         }
     }
 
@@ -459,8 +515,16 @@ public final class ClientSceneRenderer {
     public record ProjectedPoint(int x, int y, float depth) {
     }
 
+    public record BoundsOverlay(SelectionBounds bounds, int argb) {
+    }
+
     @FunctionalInterface
     public interface BlockAlpha {
         float alpha(SceneBlock block, int depth, int maxDepth);
+    }
+
+    @FunctionalInterface
+    public interface BlockSelector {
+        boolean test(SceneBlock block);
     }
 }

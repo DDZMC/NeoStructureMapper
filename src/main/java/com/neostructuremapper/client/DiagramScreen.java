@@ -350,47 +350,19 @@ public final class DiagramScreen extends Screen {
         graphics.renderOutline(modelX, modelY, modelW, modelH, 0xFF7B5A2E);
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, onionLayer, activeBlock == null ? hoveredBlock : activeBlock);
-        for (SubSelection subSelection : selection.subSelections) {
-            drawBoundsOverlay(graphics, subSelection.bounds, subSelection.colorArgb);
-        }
+        List<ClientSceneRenderer.BoundsOverlay> overlays = subSelectionOverlays();
         if (mode == Mode.SELECT && subStart != null && hoveredBlock != null) {
-            drawBoundsOverlay(graphics, SelectionBounds.between(subStart, PositionKey.parse(hoveredBlock)), SelectionAlgorithms.dyeColor(selectedColorIndex));
+            overlays.add(new ClientSceneRenderer.BoundsOverlay(SelectionBounds.between(subStart, PositionKey.parse(hoveredBlock)), SelectionAlgorithms.dyeColor(selectedColorIndex)));
         }
+        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, onionLayer, activeBlock == null ? hoveredBlock : activeBlock, overlays);
     }
 
-    private void drawBoundsOverlay(GuiGraphics graphics, SelectionBounds bounds, int argb) {
-        List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
-        SelectionBounds modelBounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        float minX = bounds.minX();
-        float minY = bounds.minY();
-        float minZ = bounds.minZ();
-        float maxX = bounds.maxX() + 1.0F;
-        float maxY = bounds.maxY() + 1.0F;
-        float maxZ = bounds.maxZ() + 1.0F;
-        ClientSceneRenderer.ProjectedPoint[] corners = {
-                ClientSceneRenderer.projectPoint(modelBounds, minX, minY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
-                ClientSceneRenderer.projectPoint(modelBounds, maxX, minY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
-                ClientSceneRenderer.projectPoint(modelBounds, maxX, minY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
-                ClientSceneRenderer.projectPoint(modelBounds, minX, minY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
-                ClientSceneRenderer.projectPoint(modelBounds, minX, maxY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
-                ClientSceneRenderer.projectPoint(modelBounds, maxX, maxY, minZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
-                ClientSceneRenderer.projectPoint(modelBounds, maxX, maxY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch),
-                ClientSceneRenderer.projectPoint(modelBounds, minX, maxY, maxZ, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch)
-        };
-        int[][] edges = {
-                {0, 1}, {1, 2}, {2, 3}, {3, 0},
-                {4, 5}, {5, 6}, {6, 7}, {7, 4},
-                {0, 4}, {1, 5}, {2, 6}, {3, 7}
-        };
-        int color = 0xFF000000 | (argb & 0x00FFFFFF);
-        graphics.enableScissor(modelX, modelY, modelX + modelW, modelY + modelH);
-        for (int[] edge : edges) {
-            ClientSceneRenderer.ProjectedPoint a = corners[edge[0]];
-            ClientSceneRenderer.ProjectedPoint b = corners[edge[1]];
-            drawThickLine(graphics, a.x(), a.y(), b.x(), b.y(), 2, color);
+    private List<ClientSceneRenderer.BoundsOverlay> subSelectionOverlays() {
+        List<ClientSceneRenderer.BoundsOverlay> overlays = new ArrayList<>();
+        for (SubSelection subSelection : selection.subSelections) {
+            overlays.add(new ClientSceneRenderer.BoundsOverlay(subSelection.bounds, subSelection.colorArgb));
         }
-        graphics.disableScissor();
+        return overlays;
     }
 
     private void drawFooter(GuiGraphics graphics) {

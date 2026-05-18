@@ -9,6 +9,7 @@ public final class NSMConfig {
     public static final ModConfigSpec.IntValue PNG_CONTENT_ITEMS;
     public static final ModConfigSpec.DoubleValue ONION_TRANSPARENCY;
     public static final ModConfigSpec.EnumValue<PngMode> PNG_MODE;
+    public static final ModConfigSpec.EnumValue<PngViewMode> PNG_VIEW_MODE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -18,6 +19,7 @@ public final class NSMConfig {
         PNG_CONTENT_ITEMS = builder.comment("Maximum inventory item types shown in PNG annotations.").defineInRange("pngContentItems", 64, 1, 256);
         ONION_TRANSPARENCY = builder.comment("Alpha used for peeled and transparent model layers.").defineInRange("onionTransparency", 0.35D, 0.05D, 0.95D);
         PNG_MODE = builder.comment("PNG export rendering mode.").defineEnum("pngMode", PngMode.SOLID);
+        PNG_VIEW_MODE = builder.comment("PNG export camera mode. FIXED uses an isometric view; CUSTOM uses the current GUI rotation.").defineEnum("pngViewMode", PngViewMode.FIXED);
         builder.pop();
         SPEC = builder.build();
     }
@@ -29,5 +31,10 @@ public final class NSMConfig {
         SOLID,
         NOTED,
         ONION
+    }
+
+    public enum PngViewMode {
+        FIXED,
+        CUSTOM
     }
 }
