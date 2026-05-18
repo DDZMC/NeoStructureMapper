@@ -86,7 +86,7 @@ public final class ServerPayloadHandler {
         }
         MainSelection selection = source.get();
         int colorIndex = json.get("colorIndex").getAsInt();
-        selection.addOrMergeSubSelection(SelectionBounds.fromJson(json.getAsJsonObject("bounds")), colorIndex, SelectionAlgorithms.dyeColor(colorIndex));
+        selection.addSubSelection(SelectionBounds.fromJson(json.getAsJsonObject("bounds")), colorIndex, SelectionAlgorithms.dyeColor(colorIndex));
         persistSource(player, json, selection, true);
     }
 

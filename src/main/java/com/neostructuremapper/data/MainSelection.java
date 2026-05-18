@@ -45,13 +45,7 @@ public final class MainSelection {
         }
     }
 
-    public SubSelection addOrMergeSubSelection(SelectionBounds newBounds, int colorIndex, int colorArgb) {
-        for (SubSelection existing : subSelections) {
-            if (existing.colorIndex == colorIndex && existing.bounds.intersectsStrict(newBounds)) {
-                existing.bounds = existing.bounds.union(newBounds);
-                return existing;
-            }
-        }
+    public SubSelection addSubSelection(SelectionBounds newBounds, int colorIndex, int colorArgb) {
         int id = nextSubId++;
         SubSelection created = new SubSelection(id, "子选区 #" + id, newBounds, colorIndex, colorArgb);
         subSelections.add(created);

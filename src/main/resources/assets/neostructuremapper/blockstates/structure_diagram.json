@@ -1,10 +1,10 @@
 {
   "variants": {
-    "facing=down": { "model": "neostructuremapper:block/structure_diagram" },
-    "facing=up": { "model": "neostructuremapper:block/structure_diagram" },
+    "facing=down": { "model": "neostructuremapper:block/structure_diagram_down" },
+    "facing=up": { "model": "neostructuremapper:block/structure_diagram_up" },
     "facing=north": { "model": "neostructuremapper:block/structure_diagram" },
-    "facing=south": { "model": "neostructuremapper:block/structure_diagram" },
-    "facing=west": { "model": "neostructuremapper:block/structure_diagram" },
-    "facing=east": { "model": "neostructuremapper:block/structure_diagram" }
+    "facing=south": { "model": "neostructuremapper:block/structure_diagram_south" },
+    "facing=west": { "model": "neostructuremapper:block/structure_diagram_west" },
+    "facing=east": { "model": "neostructuremapper:block/structure_diagram_east" }
   }
 }

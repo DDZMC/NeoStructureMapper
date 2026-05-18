@@ -354,7 +354,13 @@ public final class DiagramScreen extends Screen {
         if (mode == Mode.SELECT && subStart != null && hoveredBlock != null) {
             overlays.add(new ClientSceneRenderer.BoundsOverlay(SelectionBounds.between(subStart, PositionKey.parse(hoveredBlock)), SelectionAlgorithms.dyeColor(selectedColorIndex)));
         }
-        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, onionLayer, activeBlock == null ? hoveredBlock : activeBlock, overlays);
+        if (activeBlock != null) {
+            overlays.add(blockOverlay(activeBlock, 0xFFFFB13D));
+        }
+        if (hoveredBlock != null && !hoveredBlock.equals(activeBlock)) {
+            overlays.add(blockOverlay(hoveredBlock, 0xFFFFFF55));
+        }
+        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, zoom, yaw, pitch, onionLayer, null, overlays);
     }
 
     private List<ClientSceneRenderer.BoundsOverlay> subSelectionOverlays() {
@@ -363,6 +369,11 @@ public final class DiagramScreen extends Screen {
             overlays.add(new ClientSceneRenderer.BoundsOverlay(subSelection.bounds, subSelection.colorArgb));
         }
         return overlays;
+    }
+
+    private ClientSceneRenderer.BoundsOverlay blockOverlay(String blockKey, int color) {
+        BlockPos pos = PositionKey.parse(blockKey);
+        return new ClientSceneRenderer.BoundsOverlay(SelectionBounds.between(pos, pos), color);
     }
 
     private void drawFooter(GuiGraphics graphics) {
@@ -442,7 +453,8 @@ public final class DiagramScreen extends Screen {
         int x = sideX + 14;
         int y = noteY + noteH + 18;
         graphics.drawString(font, "子选区标签", x, y - 12, 0xFF4C3218, false);
-        List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(ownerFor(activeBlock), activeBlock);
+        MainSelection owner = ownerFor(activeBlock);
+        List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(owner, activeBlock);
         if (tags.isEmpty()) {
             graphics.drawString(font, "该方块不在任何子选区内", x, y + 4, 0xFF6B5533, false);
             return;
@@ -455,7 +467,7 @@ public final class DiagramScreen extends Screen {
             String label = renamingSub != null && renamingSub == subSelection.id ? subSelection.name + "_" : subSelection.name + " (#" + subSelection.id + ")";
             graphics.drawString(font, label, x + 6, tagY + 6, 0xFF2F2213, false);
             if (tagExpanded) {
-                drawSubModel(graphics, subSelection, x + 8, tagY + 28, labelW - 16, 82);
+                drawSubModel(graphics, owner, subSelection, x + 8, tagY + 28, labelW - 16, 82);
                 tagY += 118;
             } else {
                 tagY += 24;
@@ -463,20 +475,61 @@ public final class DiagramScreen extends Screen {
         }
     }
 
-    private void drawSubModel(GuiGraphics graphics, SubSelection subSelection, int x, int y, int w, int h) {
+    private void drawSubModel(GuiGraphics graphics, MainSelection owner, SubSelection subSelection, int x, int y, int w, int h) {
         graphics.fill(x, y, x + w, y + h, 0x66FFFFFF);
         graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
+        List<SubSelection> connected = connectedSubSelections(owner, subSelection);
+        SelectionBounds renderBounds = unionBounds(connected);
         List<ClientSceneRenderer.SceneBlock> blocks = new ArrayList<>();
         for (ClientSceneRenderer.SceneBlock block : sceneBlocks()) {
-            if (subSelection.bounds.containsKey(block.block().pos)) {
+            if (containsAny(connected, block.block().pos)) {
                 blocks.add(block);
             }
         }
-        ClientSceneRenderer.render(graphics, blocks, subSelection.bounds, x + 2, y + 2, w - 4, h - 4, 0.9F, yaw, pitch, 0, null);
+        ClientSceneRenderer.render(graphics, blocks, renderBounds, x + 2, y + 2, w - 4, h - 4, 0.9F, yaw, pitch, 0, null);
+    }
+
+    private List<SubSelection> connectedSubSelections(MainSelection owner, SubSelection seed) {
+        List<SubSelection> connected = new ArrayList<>();
+        connected.add(seed);
+        boolean changed;
+        do {
+            changed = false;
+            for (SubSelection candidate : owner.subSelections) {
+                if (candidate.colorIndex != seed.colorIndex || connected.contains(candidate)) {
+                    continue;
+                }
+                for (SubSelection existing : connected) {
+                    if (candidate.bounds.intersectsStrict(existing.bounds)) {
+                        connected.add(candidate);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        } while (changed);
+        return connected;
+    }
+
+    private SelectionBounds unionBounds(List<SubSelection> selections) {
+        SelectionBounds bounds = selections.getFirst().bounds;
+        for (int i = 1; i < selections.size(); i++) {
+            bounds = bounds.union(selections.get(i).bounds);
+        }
+        return bounds;
+    }
+
+    private boolean containsAny(List<SubSelection> selections, String blockKey) {
+        for (SubSelection selection : selections) {
+            if (selection.bounds.containsKey(blockKey)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void drawHoverTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (hoveredBlock == null || activeBlock != null) {
+        if (hoveredBlock == null || hoveredBlock.equals(activeBlock)) {
             return;
         }
         ClientSceneRenderer.SceneBlock sceneBlock = sceneBlockFor(hoveredBlock);
@@ -762,7 +815,7 @@ public final class DiagramScreen extends Screen {
                 json.add("bounds", SelectionBounds.between(subStart, PositionKey.parse(blockKey)).toJson());
                 json.addProperty("colorIndex", selectedColorIndex);
                 PacketDistributor.sendToServer(new DiagramActionPayload("add_sub", DiagramDataCodec.GSON.toJson(json)));
-                ownerFor(blockKey).addOrMergeSubSelection(SelectionBounds.between(subStart, PositionKey.parse(blockKey)), selectedColorIndex, SelectionAlgorithms.dyeColor(selectedColorIndex));
+                ownerFor(blockKey).addSubSelection(SelectionBounds.between(subStart, PositionKey.parse(blockKey)), selectedColorIndex, SelectionAlgorithms.dyeColor(selectedColorIndex));
                 subStart = null;
             }
         } else if (mode == Mode.DELETE) {

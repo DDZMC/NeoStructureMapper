@@ -1,6 +1,16 @@
 {
-  "parent": "minecraft:block/cube_all",
   "textures": {
-    "all": "neostructuremapper:block/structure_diagram"
-  }
+    "particle": "neostructuremapper:block/structure_diagram",
+    "diagram": "neostructuremapper:block/structure_diagram"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 14],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": { "texture": "#diagram" },
+        "south": { "texture": "#diagram" }
+      }
+    }
+  ]
 }

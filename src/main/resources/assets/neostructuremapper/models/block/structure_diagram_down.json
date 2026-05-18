@@ -1,0 +1,16 @@
+{
+  "textures": {
+    "particle": "neostructuremapper:block/structure_diagram",
+    "diagram": "neostructuremapper:block/structure_diagram"
+  },
+  "elements": [
+    {
+      "from": [0, 14, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "down": { "texture": "#diagram" },
+        "up": { "texture": "#diagram" }
+      }
+    }
+  ]
+}

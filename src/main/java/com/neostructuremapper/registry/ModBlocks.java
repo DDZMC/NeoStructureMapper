@@ -18,6 +18,7 @@ public final class ModBlocks {
                     .mapColor(MapColor.COLOR_BROWN)
                     .strength(0.25F)
                     .noCollission()
+                    .noOcclusion()
                     .sound(SoundType.WOOD))
     );
 

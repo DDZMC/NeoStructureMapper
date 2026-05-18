@@ -328,10 +328,6 @@ public final class ClientSceneRenderer {
         pose.pushPose();
         BlockPos pos = block.block.blockPos();
         pose.translate(pos.getX() - boundsCenterX, pos.getY() - boundsCenterY, pos.getZ() - boundsCenterZ);
-        if (highlightedKey != null && highlightedKey.equals(block.block.pos)) {
-            pose.translate(-0.025F, -0.025F, -0.025F);
-            pose.scale(1.05F, 1.05F, 1.05F);
-        }
         BlockRenderDispatcher dispatcher = minecraft.getBlockRenderer();
         if (state.getRenderShape() == RenderShape.MODEL) {
             var model = dispatcher.getBlockModel(state);
