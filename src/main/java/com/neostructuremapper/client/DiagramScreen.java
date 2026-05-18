@@ -59,7 +59,8 @@ public final class DiagramScreen extends Screen {
     private boolean draggingBrushSlider;
     private String renamingMain;
     private Integer renamingSub;
-    private boolean tagExpanded;
+    private Integer expandedSubId;
+    private int subTagScroll;
     private boolean exportMenu;
     private Component notice;
     private boolean noticeError;
@@ -241,6 +242,10 @@ public final class DiagramScreen extends Screen {
             zoom = Math.max(0.35F, Math.min(3.0F, zoom + (float) scrollY * 0.08F));
             return true;
         }
+        if (activeBlock != null && inRect(mouseX, mouseY, subTagsX(), subTagsY(), subTagsViewportW(), subTagsViewportH())) {
+            subTagScroll = clampSubTagScroll(subTagScroll - (int) Math.round(scrollY * 18));
+            return true;
+        }
         if (activeBlock != null && showBrushSlider() && inRect(mouseX, mouseY, brushSliderX() - 4, brushSliderY(), brushSliderW() + 8, brushSliderH())) {
             brushSize = Math.max(1.0F, Math.min(18.0F, brushSize + (float) scrollY));
             return true;
@@ -259,6 +264,8 @@ public final class DiagramScreen extends Screen {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && activeBlock != null) {
             activeBlock = null;
             renamingSub = null;
+            expandedSubId = null;
+            subTagScroll = 0;
             init();
             return true;
         }
@@ -562,8 +569,10 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawSubTags(GuiGraphics graphics) {
-        int x = sideX + 14;
-        int y = noteY + noteH + 18;
+        int x = subTagsX();
+        int y = subTagsY();
+        int viewportW = subTagsViewportW();
+        int viewportH = subTagsViewportH();
         graphics.drawString(font, tr("gui.neostructuremapper.sub_tags"), x, y - 12, 0xFF4C3218, false);
         MainSelection owner = ownerFor(activeBlock);
         List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(owner, activeBlock);
@@ -571,20 +580,83 @@ public final class DiagramScreen extends Screen {
             graphics.drawString(font, tr("gui.neostructuremapper.no_sub_tags"), x, y + 4, 0xFF6B5533, false);
             return;
         }
-        int tagY = y;
-        for (SubSelection subSelection : tags) {
-            String label = subTagLabel(subSelection);
-            int labelW = Math.min(sideW - 42, 94 + font.width(label));
-            graphics.fill(x, tagY, x + labelW, tagY + 20, 0x33000000 | (subSelection.colorArgb & 0x00FFFFFF));
-            graphics.renderOutline(x, tagY, labelW, 20, 0xFF000000 | (subSelection.colorArgb & 0x00FFFFFF));
-            graphics.drawString(font, label, x + 6, tagY + 6, 0xFF2F2213, false);
-            if (tagExpanded) {
-                drawSubModel(graphics, owner, subSelection, x + 8, tagY + 28, labelW - 16, 82);
-                tagY += 118;
-            } else {
-                tagY += 24;
+        subTagScroll = clampSubTagScroll(subTagScroll);
+        int tagY = y - subTagScroll;
+        graphics.enableScissor(x - 2, y, x + viewportW + 2, y + viewportH);
+        try {
+            for (SubSelection subSelection : tags) {
+                int rowH = subTagHeight(subSelection);
+                if (tagY + rowH > y && tagY < y + viewportH) {
+                    String label = subTagLabel(subSelection);
+                    int labelW = Math.min(viewportW, 94 + font.width(label));
+                    graphics.fill(x, tagY, x + labelW, tagY + 20, 0x33000000 | (subSelection.colorArgb & 0x00FFFFFF));
+                    graphics.renderOutline(x, tagY, labelW, 20, 0xFF000000 | (subSelection.colorArgb & 0x00FFFFFF));
+                    graphics.drawString(font, label, x + 6, tagY + 6, 0xFF2F2213, false);
+                    if (isSubTagExpanded(subSelection)) {
+                        drawSubModel(graphics, owner, subSelection, x + 8, tagY + 28, Math.max(40, viewportW - 16), 82);
+                    }
+                }
+                tagY += rowH;
             }
+        } finally {
+            graphics.disableScissor();
         }
+        drawSubTagScrollbar(graphics, tags, y, viewportH);
+    }
+
+    private int subTagsX() {
+        return sideX + 14;
+    }
+
+    private int subTagsY() {
+        return noteY + noteH + 18;
+    }
+
+    private int subTagsViewportW() {
+        return Math.max(40, sideW - 54);
+    }
+
+    private int subTagsViewportH() {
+        return Math.max(24, sideY + sideH - subTagsY() - 8);
+    }
+
+    private int subTagHeight(SubSelection subSelection) {
+        return isSubTagExpanded(subSelection) ? 118 : 24;
+    }
+
+    private boolean isSubTagExpanded(SubSelection subSelection) {
+        return expandedSubId != null && expandedSubId == subSelection.id;
+    }
+
+    private int subTagContentHeight(List<SubSelection> tags) {
+        int height = 0;
+        for (SubSelection subSelection : tags) {
+            height += subTagHeight(subSelection);
+        }
+        return height;
+    }
+
+    private int clampSubTagScroll(int value) {
+        if (activeBlock == null) {
+            return 0;
+        }
+        List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(ownerFor(activeBlock), activeBlock);
+        int max = Math.max(0, subTagContentHeight(tags) - subTagsViewportH());
+        return Math.max(0, Math.min(max, value));
+    }
+
+    private void drawSubTagScrollbar(GuiGraphics graphics, List<SubSelection> tags, int y, int viewportH) {
+        int contentH = subTagContentHeight(tags);
+        if (contentH <= viewportH) {
+            return;
+        }
+        int trackX = sideX + sideW - 17;
+        int trackH = viewportH;
+        int maxScroll = contentH - viewportH;
+        int thumbH = Math.max(18, viewportH * viewportH / contentH);
+        int thumbY = y + Math.round((trackH - thumbH) * (subTagScroll / (float) maxScroll));
+        graphics.fill(trackX, y, trackX + 5, y + trackH, 0x557B5A2E);
+        graphics.fill(trackX, thumbY, trackX + 5, thumbY + thumbH, 0xFF7B5A2E);
     }
 
     private void drawSubModel(GuiGraphics graphics, MainSelection owner, SubSelection subSelection, int x, int y, int w, int h) {
@@ -743,6 +815,8 @@ public final class DiagramScreen extends Screen {
     private boolean handleSideClick(double mouseX, double mouseY, int button) {
         if (inRect(mouseX, mouseY, sideX + sideW - 24, sideY + 6, 16, 16)) {
             activeBlock = null;
+            expandedSubId = null;
+            subTagScroll = 0;
             init();
             return true;
         }
@@ -900,20 +974,24 @@ public final class DiagramScreen extends Screen {
     }
 
     private boolean handleTagClick(double mouseX, double mouseY, int button) {
-        int x = sideX + 14;
-        int y = noteY + noteH + 18;
-        int tagY = y;
+        int x = subTagsX();
+        int y = subTagsY();
+        if (!inRect(mouseX, mouseY, x, y, subTagsViewportW(), subTagsViewportH())) {
+            return false;
+        }
+        int tagY = y - subTagScroll;
         for (SubSelection subSelection : SelectionAlgorithms.subSelectionsAt(ownerFor(activeBlock), activeBlock)) {
-            int labelW = Math.min(sideW - 42, 94 + font.width(subTagLabel(subSelection)));
+            int labelW = Math.min(subTagsViewportW(), 94 + font.width(subTagLabel(subSelection)));
             if (inRect(mouseX, mouseY, x, tagY, labelW, 20)) {
                 if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
                     renamingSub = subSelection.id;
                     return true;
                 }
-                tagExpanded = !tagExpanded;
+                expandedSubId = isSubTagExpanded(subSelection) ? null : subSelection.id;
+                subTagScroll = clampSubTagScroll(subTagScroll);
                 return true;
             }
-            tagY += tagExpanded ? 118 : 24;
+            tagY += subTagHeight(subSelection);
         }
         return false;
     }
@@ -944,10 +1022,18 @@ public final class DiagramScreen extends Screen {
                     json.addProperty("subId", subSelection.id);
                     PacketDistributor.sendToServer(new DiagramActionPayload("delete_sub", DiagramDataCodec.GSON.toJson(json)));
                     owner.subSelections.remove(subSelection);
+                    if (expandedSubId != null && expandedSubId == subSelection.id) {
+                        expandedSubId = null;
+                    }
+                    subTagScroll = clampSubTagScroll(subTagScroll);
                     return;
                 }
             }
         } else {
+            if (!blockKey.equals(activeBlock)) {
+                expandedSubId = null;
+                subTagScroll = 0;
+            }
             activeBlock = blockKey;
             noteCursor = activeAnnotation().richText.length();
             adoptStyleAtCursor();
