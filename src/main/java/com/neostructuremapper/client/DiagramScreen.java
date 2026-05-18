@@ -354,46 +354,66 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawIcon(GuiGraphics graphics, Icon icon, int x, int y, int w, int h, int color) {
-        int left = x + 3;
-        int right = x + w - 4;
-        int top = y + 3;
-        int bottom = y + h - 4;
-        int centerX = x + w / 2;
+        int left = x + 2;
+        int right = x + w - 3;
+        int top = y + 2;
+        int bottom = y + h - 3;
         switch (icon) {
             case SELECT -> {
-                graphics.hLine(left, left + 6, top, color);
-                graphics.hLine(right - 6, right, top, color);
-                graphics.hLine(left, left + 6, bottom, color);
-                graphics.hLine(right - 6, right, bottom, color);
-                graphics.vLine(left, top, top + 6, color);
-                graphics.vLine(right, top, top + 6, color);
-                graphics.vLine(left, bottom - 6, bottom, color);
-                graphics.vLine(right, bottom - 6, bottom, color);
-                graphics.fill(centerX - 1, top + 5, centerX + 2, bottom - 4, 0x663C2814);
+                drawDashedRect(graphics, left, top + 4, right - 4, bottom, color);
+                drawPencilIcon(graphics, right - 10, top - 1, 12, 12);
             }
             case DELETE -> {
-                graphics.renderOutline(left, top, right - left + 1, bottom - top + 1, color);
-                drawThickLine(graphics, left + 2, bottom - 2, right - 2, top + 2, 3, 0xFF8E2E1D);
+                drawDashedRect(graphics, left, top + 4, right - 4, bottom, color);
+                drawEraserIcon(graphics, right - 10, top - 1, 12, 12);
             }
             case EXPORT -> {
-                graphics.fill(left + 1, bottom - 4, right, bottom - 1, color);
-                graphics.vLine(left + 1, bottom - 8, bottom - 1, color);
-                graphics.vLine(right, bottom - 8, bottom - 1, color);
-                drawThickLine(graphics, centerX, bottom - 5, centerX, top + 2, 2, color);
+                int boxX = left + 2;
+                int boxY = top + 10;
+                int boxW = right - left - 3;
+                int boxH = bottom - top - 10;
+                graphics.renderOutline(boxX, boxY, boxW, boxH, color);
+                graphics.hLine(boxX + 3, boxX + boxW - 4, boxY + 3, color);
+                int centerX = x + w / 2;
+                drawThickLine(graphics, centerX, top + 2, centerX, boxY + 5, 2, color);
                 drawThickLine(graphics, centerX, top + 2, centerX - 5, top + 7, 2, color);
                 drawThickLine(graphics, centerX, top + 2, centerX + 5, top + 7, 2, color);
             }
-            case PEN -> {
-                drawThickLine(graphics, right - 3, top + 3, left + 5, bottom - 5, 3, color);
-                graphics.fill(left + 3, bottom - 4, left + 7, bottom, 0xFF6A4A24);
-                graphics.fill(right - 4, top + 2, right, top + 6, 0xFFE9C878);
-            }
-            case ERASER -> {
-                drawThickLine(graphics, left + 5, bottom - 5, right - 4, top + 4, 6, color);
-                drawThickLine(graphics, left + 6, bottom - 6, right - 5, top + 5, 3, 0xFFE7D2A7);
-                graphics.fill(left + 2, bottom - 2, right, bottom, color);
-            }
+            case PEN -> drawPencilIcon(graphics, x, y, w, h);
+            case ERASER -> drawEraserIcon(graphics, x, y, w, h);
         }
+    }
+
+    private void drawDashedRect(GuiGraphics graphics, int left, int top, int right, int bottom, int color) {
+        for (int x = left; x <= right; x += 5) {
+            graphics.hLine(x, Math.min(x + 2, right), top, color);
+            graphics.hLine(x, Math.min(x + 2, right), bottom, color);
+        }
+        for (int y = top; y <= bottom; y += 5) {
+            graphics.vLine(left, y, Math.min(y + 2, bottom), color);
+            graphics.vLine(right, y, Math.min(y + 2, bottom), color);
+        }
+    }
+
+    private void drawPencilIcon(GuiGraphics graphics, int x, int y, int w, int h) {
+        int startX = x + 4;
+        int startY = y + h - 5;
+        int tipX = x + w - 4;
+        int tipY = y + 3;
+        drawThickLine(graphics, startX - 1, startY + 1, tipX - 4, tipY + 4, 6, 0xFF3C2814);
+        drawThickLine(graphics, startX, startY, tipX - 5, tipY + 5, 4, 0xFFE9C878);
+        drawThickLine(graphics, tipX - 5, tipY + 5, tipX - 1, tipY + 1, 4, 0xFFB98242);
+        graphics.fill(tipX - 1, tipY - 1, tipX + 2, tipY + 2, 0xFF20130A);
+        graphics.fill(startX - 2, startY, startX + 2, startY + 3, 0xFF8E2E1D);
+    }
+
+    private void drawEraserIcon(GuiGraphics graphics, int x, int y, int w, int h) {
+        int startX = x + 4;
+        int startY = y + h - 5;
+        int endX = x + w - 4;
+        int endY = y + 4;
+        drawThickLine(graphics, startX, startY, endX, endY, 7, 0xFF111111);
+        drawThickLine(graphics, startX, startY, startX + Math.max(3, w / 4), startY - Math.max(3, h / 4), 7, 0xFFFFFFFF);
     }
 
     private void drawExportMenu(GuiGraphics graphics) {
