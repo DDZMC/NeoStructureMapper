@@ -29,7 +29,7 @@ public final class SubSelection {
     }
 
     public Component displayComponent() {
-        return hasDefaultName() ? Component.translatable("selection.neostructuremapper.sub.default", id) : Component.literal(name);
+        return hasDefaultName() ? Component.translatable("selection.neostructuremapper.sub.default", String.valueOf(id)) : Component.literal(name);
     }
 
     public boolean hasDefaultName() {

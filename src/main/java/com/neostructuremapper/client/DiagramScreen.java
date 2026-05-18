@@ -1162,11 +1162,11 @@ public final class DiagramScreen extends Screen {
     private void exportPngClientSide() {
         try {
             Path path = ClientPngExporter.export(selection, contextDatabase, portable, yaw, pitch, peeledLayers);
-            Component message = Component.translatable("message.neostructuremapper.png_exported", path.getFileName());
+            Component message = Component.translatable("message.neostructuremapper.png_exported", String.valueOf(path.getFileName()));
             Minecraft.getInstance().player.displayClientMessage(message, true);
             showNotice(message, false);
         } catch (IOException | RuntimeException ex) {
-            Component message = Component.translatable("message.neostructuremapper.png_export_failed", ex.getMessage());
+            Component message = Component.translatable("message.neostructuremapper.png_export_failed", String.valueOf(ex.getMessage()));
             Minecraft.getInstance().player.displayClientMessage(message, true);
             showNotice(message, true);
         }

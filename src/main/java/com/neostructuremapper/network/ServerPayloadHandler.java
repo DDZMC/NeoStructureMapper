@@ -142,11 +142,13 @@ public final class ServerPayloadHandler {
         }
         try {
             Path path = EssExporter.export(source.get(), player);
-            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess", path.getFileName()), true);
-            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess", String.valueOf(path.getFileName()), false));
+            String fileName = String.valueOf(path.getFileName());
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess", fileName), true);
+            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess", fileName, false));
         } catch (IOException ex) {
-            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess_failed", ex.getMessage()), true);
-            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess_failed", String.valueOf(ex.getMessage()), true));
+            String message = String.valueOf(ex.getMessage());
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess_failed", message), true);
+            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess_failed", message, true));
         }
     }
 
@@ -169,7 +171,7 @@ public final class ServerPayloadHandler {
             }
             player.displayClientMessage(Component.translatable("message.neostructuremapper.import_ess"), true);
         } catch (IOException | RuntimeException ex) {
-            player.displayClientMessage(Component.translatable("message.neostructuremapper.import_ess_failed", ex.getMessage()), true);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.import_ess_failed", String.valueOf(ex.getMessage())), true);
         }
     }
 

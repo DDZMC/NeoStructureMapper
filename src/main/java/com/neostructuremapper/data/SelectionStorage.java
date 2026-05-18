@@ -38,7 +38,7 @@ public final class SelectionStorage {
         refreshBlocks(level, selection);
         save(level);
         syncAll(level);
-        player.displayClientMessage(Component.translatable("message.neostructuremapper.main_created", selection.id, selection.blocks.size()), true);
+        player.displayClientMessage(Component.translatable("message.neostructuremapper.main_created", String.valueOf(selection.id), String.valueOf(selection.blocks.size())), true);
         return selection;
     }
 
