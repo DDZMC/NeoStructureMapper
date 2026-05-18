@@ -156,9 +156,9 @@ public final class ServerPayloadHandler {
         }
         try {
             Path path = EssExporter.export(source.get());
-            String fileName = String.valueOf(path.getFileName());
-            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess", fileName), true);
-            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess", fileName, false));
+            String pathText = path.toAbsolutePath().normalize().toString();
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess", pathText), true);
+            sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess", pathText, false));
         } catch (IOException ex) {
             String message = String.valueOf(ex.getMessage());
             player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess_failed", message), true);

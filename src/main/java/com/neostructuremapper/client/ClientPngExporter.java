@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
@@ -88,7 +89,7 @@ public final class ClientPngExporter {
             int modelY = 116;
             int modelW = modelWidth - 80;
             int modelH = modelHeight - 124;
-            drawExportInfo(graphics, selection, modelX, 24);
+            drawExportInfo(graphics, selection, modelX, 24, layerMode);
             drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers, layerMode);
             drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch, layerMode);
             graphics.drawString(minecraft.font, NeoStructureMapper.MOD_NAME, width - 238, height - 34, 0x99614A2A, false);
@@ -156,9 +157,9 @@ public final class ClientPngExporter {
         ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> 1.0F, false, false, overlays, 0.0F, 0.0F);
     }
 
-    private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y) {
+    private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y, boolean layerMode) {
         Minecraft minecraft = Minecraft.getInstance();
-        int height = 76 + selection.subSelections.size() * 18;
+        int height = 94 + selection.subSelections.size() * 18;
         graphics.fill(x, y, x + 440, y + height, 0xEEF6E8C4);
         graphics.renderOutline(x, y, 440, height, 0xFF7B5A2E);
         graphics.drawString(minecraft.font, tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id), x + 16, y + 14, 0xFF4C3218, false);
@@ -167,11 +168,19 @@ public final class ClientPngExporter {
             graphics.drawString(minecraft.font, tr("gui.neostructuremapper.title_with_id", subSelection.displayComponent(), subSelection.id), x + 16, lineY, subSelection.colorArgb, false);
             lineY += 18;
         }
+        graphics.drawString(minecraft.font, tr("png.neostructuremapper.export_mode", exportModeName(layerMode)), x + 16, lineY, 0xFF4C3218, false);
+        lineY += 18;
         graphics.drawString(minecraft.font, tr("png.neostructuremapper.export_time", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))), x + 16, lineY, 0xFF4C3218, false);
         lineY += 18;
         if (minecraft.player != null) {
             graphics.drawString(minecraft.font, tr("png.neostructuremapper.exporter", minecraft.player.getGameProfile().getName()), x + 16, lineY, 0xFF4C3218, false);
         }
+    }
+
+    private static String exportModeName(boolean layerMode) {
+        String modeKey = "png.neostructuremapper.mode." + NSMConfig.PNG_MODE.get().name().toLowerCase(Locale.ROOT);
+        String modeName = tr(modeKey);
+        return layerMode ? tr("png.neostructuremapper.mode.layered", modeName) : modeName;
     }
 
     private static String tr(String key, Object... args) {

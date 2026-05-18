@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -71,6 +72,7 @@ public final class DiagramScreen extends Screen {
     private Integer expandedSubId;
     private int subTagScroll;
     private boolean exportMenu;
+    private int pendingPngExportTicks;
     private Component notice;
     private boolean noticeError;
     private int noticeTicks;
@@ -156,7 +158,9 @@ public final class DiagramScreen extends Screen {
         drawExportMenu(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         drawNotice(graphics);
-        drawHoverTooltip(graphics, mouseX, mouseY);
+        if (!drawButtonTooltip(graphics, mouseX, mouseY)) {
+            drawHoverTooltip(graphics, mouseX, mouseY);
+        }
     }
 
     @Override
@@ -356,6 +360,16 @@ public final class DiagramScreen extends Screen {
         return false;
     }
 
+    @Override
+    public void tick() {
+        if (pendingPngExportTicks > 0) {
+            pendingPngExportTicks--;
+            if (pendingPngExportTicks == 0) {
+                exportPngClientSide();
+            }
+        }
+    }
+
     private static String tr(String key, Object... args) {
         return Component.translatable(key, args).getString();
     }
@@ -408,14 +422,15 @@ public final class DiagramScreen extends Screen {
 
     private void drawToolbar(GuiGraphics graphics) {
         drawToolButton(graphics, layerButtonX(), layerButtonY(), Icon.LAYERS, layerMode);
-        graphics.fill(toolbarX - 6, toolbarY - 8, toolbarX + 36, toolbarY + 128, panelFill());
+        graphics.fill(toolbarX - 6, toolbarY - 8, toolbarX + 36, toolbarY + 168, panelFill());
         drawToolButton(graphics, toolbarX, toolbarY, Icon.SELECT, mode == Mode.SELECT);
         drawToolButton(graphics, toolbarX, toolbarY + 40, Icon.DELETE, mode == Mode.DELETE);
         drawToolButton(graphics, toolbarX, toolbarY + 80, Icon.EXPORT, exportMenu);
+        drawToolButton(graphics, toolbarX, toolbarY + 120, Icon.RESET, false);
         if (mode == Mode.SELECT) {
             for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
                 int x = toolbarX - 6 + (i % 2) * 22;
-                int y = toolbarY + 144 + (i / 2) * 22;
+                int y = toolbarY + 184 + (i / 2) * 22;
                 graphics.fill(x, y, x + 18, y + 18, SelectionAlgorithms.DYE_COLORS[i]);
                 if (i == selectedColorIndex) {
                     graphics.renderOutline(x - 1, y - 1, 20, 20, 0xFF111111);
@@ -467,6 +482,17 @@ public final class DiagramScreen extends Screen {
             case PEN -> drawPencilIcon(graphics, x, y, w, h);
             case ERASER -> drawEraserIcon(graphics, x, y, w, h);
             case LAYERS -> drawLayerStackIcon(graphics, x, y, w, h, color);
+            case RESET -> {
+                int cx = x + w / 2;
+                int cy = y + h / 2;
+                graphics.renderOutline(cx - 6, cy - 6, 12, 12, color);
+                drawThickLine(graphics, cx + 5, cy - 8, cx + 9, cy - 4, 2, color);
+                drawThickLine(graphics, cx + 5, cy - 8, cx + 1, cy - 4, 2, color);
+                graphics.hLine(cx - 8, cx + 4, cy - 8, color);
+                graphics.vLine(cx - 8, cy - 8, cy - 1, color);
+                graphics.hLine(cx - 4, cx + 8, cy + 8, color);
+                graphics.vLine(cx + 8, cy + 1, cy + 8, color);
+            }
         }
     }
 
@@ -577,16 +603,17 @@ public final class DiagramScreen extends Screen {
         if (notice == null || noticeTicks <= 0) {
             return;
         }
-        String text = notice.getString();
-        int w = Math.min(modelW - 28, font.width(text) + 28);
-        int h = 22;
+        int w = Math.min(modelW - 28, font.width(notice) + 28);
+        int wrapW = Math.max(80, w - 20);
+        int textH = font.wordWrapHeight(notice, wrapW);
+        int h = Math.max(22, textH + 12);
         int x = modelX + (modelW - w) / 2;
         int y = modelY + 12;
         int fill = noticeError ? 0xF8E7B6A3 : 0xF8D9E8B2;
         int border = noticeError ? 0xFF8E2E1D : 0xFF4E7A2C;
         graphics.fill(x, y, x + w, y + h, fill);
         graphics.renderOutline(x, y, w, h, border);
-        graphics.drawCenteredString(font, text, x + w / 2, y + 7, 0xFF2F2213);
+        graphics.drawWordWrap(font, notice, x + 10, y + 7, wrapW, 0xFF2F2213);
         noticeTicks--;
         if (noticeTicks <= 0) {
             notice = null;
@@ -875,6 +902,87 @@ public final class DiagramScreen extends Screen {
         graphics.flush();
     }
 
+    private boolean drawButtonTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        Component tooltip = buttonTooltip(mouseX, mouseY);
+        if (tooltip == null) {
+            return false;
+        }
+        graphics.renderTooltip(font, tooltip, mouseX, mouseY);
+        return true;
+    }
+
+    private Component buttonTooltip(double mouseX, double mouseY) {
+        if (exportMenu) {
+            String[] keys = {
+                    "gui.neostructuremapper.tooltip.export_portable",
+                    "gui.neostructuremapper.tooltip.export_ess",
+                    "gui.neostructuremapper.tooltip.export_png"
+            };
+            for (int i = 0; i < keys.length; i++) {
+                if (inRect(mouseX, mouseY, toolbarX + 36, toolbarY + 80 + i * 22, 128, 22)) {
+                    return Component.translatable(keys[i]);
+                }
+            }
+        }
+        if (inRect(mouseX, mouseY, layerButtonX(), layerButtonY(), 28, 28)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.layer_mode");
+        }
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY, 28, 28)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.select");
+        }
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY + 40, 28, 28)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.delete");
+        }
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY + 80, 28, 28)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.export");
+        }
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY + 120, 28, 28)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.reset_view");
+        }
+        if (mode == Mode.SELECT) {
+            for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
+                int x = toolbarX - 6 + (i % 2) * 22;
+                int y = toolbarY + 184 + (i / 2) * 22;
+                if (inRect(mouseX, mouseY, x, y, 18, 18)) {
+                    return Component.translatable("gui.neostructuremapper.tooltip.color");
+                }
+            }
+        }
+        if (activeBlock != null) {
+            Component sideTooltip = sideButtonTooltip(mouseX, mouseY);
+            if (sideTooltip != null) {
+                return sideTooltip;
+            }
+        }
+        return null;
+    }
+
+    private Component sideButtonTooltip(double mouseX, double mouseY) {
+        if (inRect(mouseX, mouseY, sideX + sideW - 24, sideY + 6, 16, 16)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.close_panel");
+        }
+        int colorX = noteX + noteW + 18;
+        for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
+            if (inRect(mouseX, mouseY, colorX, noteY + i * 14, 12, 12)) {
+                return Component.translatable("gui.neostructuremapper.tooltip.color");
+            }
+        }
+        int by = noteY + 234;
+        if (inRect(mouseX, mouseY, colorX - 10, by, 34, 16)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.bold");
+        }
+        if (inRect(mouseX, mouseY, colorX - 10, by + 20, 34, 16)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.italic");
+        }
+        if (inRect(mouseX, mouseY, colorX - 10, by + 44, 34, 16)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.pen");
+        }
+        if (inRect(mouseX, mouseY, colorX - 10, by + 64, 34, 16)) {
+            return Component.translatable("gui.neostructuremapper.tooltip.eraser");
+        }
+        return null;
+    }
+
     private void drawInventoryIcons(GuiGraphics graphics, List<InventoryEntry> inventory, int x, int y, int limit) {
         int drawn = 0;
         for (InventoryEntry entry : inventory) {
@@ -905,8 +1013,12 @@ public final class DiagramScreen extends Screen {
                 if (inRect(mouseX, mouseY, toolbarX + 36, toolbarY + 80 + i * 22, 128, 22)) {
                     exportMenu = false;
                     if ("export_png".equals(actions[i])) {
-                        exportPngClientSide();
+                        showNotice(Component.translatable("message.neostructuremapper.exporting"), false);
+                        pendingPngExportTicks = 2;
                     } else {
+                        if ("export_ess".equals(actions[i])) {
+                            showNotice(Component.translatable("message.neostructuremapper.exporting"), false);
+                        }
                         sendSimpleAction(actions[i]);
                     }
                     return true;
@@ -927,10 +1039,15 @@ public final class DiagramScreen extends Screen {
             exportMenu = !exportMenu;
             return true;
         }
+        if (inRect(mouseX, mouseY, toolbarX, toolbarY + 120, 28, 28)) {
+            resetView();
+            exportMenu = false;
+            return true;
+        }
         if (mode == Mode.SELECT) {
             for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
                 int x = toolbarX - 6 + (i % 2) * 22;
-                int y = toolbarY + 144 + (i / 2) * 22;
+                int y = toolbarY + 184 + (i / 2) * 22;
                 if (inRect(mouseX, mouseY, x, y, 18, 18)) {
                     selectedColorIndex = i;
                     return true;
@@ -938,6 +1055,19 @@ public final class DiagramScreen extends Screen {
             }
         }
         return false;
+    }
+
+    private void resetView() {
+        peeledLayers = 0;
+        layerFocusY = null;
+        mainZoom = 1.0F;
+        mainYaw = 35.0F;
+        mainPitch = 24.0F;
+        mainPanX = 0.0F;
+        mainPanY = 0.0F;
+        subZoom = 0.9F;
+        subYaw = 35.0F;
+        subPitch = 24.0F;
     }
 
     private boolean handleSideClick(double mouseX, double mouseY, int button) {
@@ -1424,13 +1554,25 @@ public final class DiagramScreen extends Screen {
     private void exportPngClientSide() {
         try {
             Path path = ClientPngExporter.export(selection, contextDatabase, portable, mainYaw, mainPitch, peeledLayers, layerMode);
-            Component message = Component.translatable("message.neostructuremapper.png_exported", String.valueOf(path.getFileName()));
+            String pathText = path.toAbsolutePath().normalize().toString();
+            Component message = Component.translatable("message.neostructuremapper.png_exported", pathText);
             Minecraft.getInstance().player.displayClientMessage(message, true);
             showNotice(message, false);
+            openExportFolder(pathText);
         } catch (IOException | RuntimeException ex) {
             Component message = Component.translatable("message.neostructuremapper.png_export_failed", String.valueOf(ex.getMessage()));
             Minecraft.getInstance().player.displayClientMessage(message, true);
             showNotice(message, true);
+        }
+    }
+
+    public void openExportFolder(String pathText) {
+        try {
+            Path directory = Path.of(pathText).toAbsolutePath().normalize().getParent();
+            if (directory != null) {
+                Util.getPlatform().openPath(directory);
+            }
+        } catch (RuntimeException ignored) {
         }
     }
 
@@ -1537,7 +1679,8 @@ public final class DiagramScreen extends Screen {
         EXPORT,
         PEN,
         ERASER,
-        LAYERS
+        LAYERS,
+        RESET
     }
 
     private record LaidGlyph(int index, RichTextDocument.Glyph glyph, int x, int y, int width) {

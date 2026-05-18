@@ -52,9 +52,18 @@ public final class ClientHooks {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.screen instanceof DiagramScreen screen) {
                 screen.showNotice(message, payload.error());
+                if (shouldOpenExportFolder(payload)) {
+                    screen.openExportFolder(payload.argument());
+                }
             } else if (minecraft.player != null) {
                 minecraft.player.displayClientMessage(message, true);
             }
         });
+    }
+
+    private static boolean shouldOpenExportFolder(DiagramNoticePayload payload) {
+        return !payload.error()
+                && !payload.argument().isBlank()
+                && "message.neostructuremapper.export_ess".equals(payload.key());
     }
 }
