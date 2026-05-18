@@ -37,6 +37,7 @@ public final class DiagramScreen extends Screen {
     private SelectionDatabase contextDatabase;
     private MainSelection selection;
     private int peeledLayers;
+    private boolean layerMode;
     private float mainZoom = 1.0F;
     private float mainYaw = 35.0F;
     private float mainPitch = 24.0F;
@@ -303,11 +304,11 @@ public final class DiagramScreen extends Screen {
         if (activeBlock != null && drawTool == Tool.TEXT && handleTextKey(keyCode)) {
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_MINUS) {
+        if (!layerMode && keyCode == GLFW.GLFW_KEY_MINUS) {
             peeledLayers = Math.min(SelectionAlgorithms.maxDepth(SelectionAlgorithms.shellDepths(savedBlocks())), peeledLayers + 1);
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_EQUAL) {
+        if (!layerMode && keyCode == GLFW.GLFW_KEY_EQUAL) {
             peeledLayers = Math.max(0, peeledLayers - 1);
             return true;
         }
@@ -350,26 +351,55 @@ public final class DiagramScreen extends Screen {
         return Component.translatable(key, args).getString();
     }
 
+    private int paperFill() {
+        return layerMode ? 0xF8DCEEFF : 0xF8EADDBF;
+    }
+
+    private int panelFill() {
+        return layerMode ? 0xF6E7F4FF : 0xF6F4E3C6;
+    }
+
+    private int modelFill() {
+        return layerMode ? 0xEAF0FAFF : 0xEAF9EED3;
+    }
+
+    private int outlineColor() {
+        return layerMode ? 0xFF3D6F99 : 0xFF7B5A2E;
+    }
+
+    private int textColor() {
+        return layerMode ? 0xFF173A56 : 0xFF4C3218;
+    }
+
+    private int buttonFill(boolean selected) {
+        if (selected) {
+            return layerMode ? 0xFFA8D7FF : 0xFFFFD37A;
+        }
+        return layerMode ? 0xFFD2E8F8 : 0xFFE7D2A7;
+    }
+
     private void drawWindow(GuiGraphics graphics) {
-        graphics.fill(windowX, windowY, windowX + windowW, windowY + windowH, 0xF8EADDBF);
-        graphics.renderOutline(windowX, windowY, windowW, windowH, 0xFF6A4A24);
+        graphics.fill(windowX, windowY, windowX + windowW, windowY + windowH, paperFill());
+        graphics.renderOutline(windowX, windowY, windowW, windowH, outlineColor());
+        int gridColor = layerMode ? 0x24588FB2 : 0x18A98755;
         for (int x = windowX + 12; x < windowX + windowW - 12; x += 24) {
-            graphics.vLine(x, windowY + 12, windowY + windowH - 12, 0x18A98755);
+            graphics.vLine(x, windowY + 12, windowY + windowH - 12, gridColor);
         }
         for (int y = windowY + 12; y < windowY + windowH - 12; y += 24) {
-            graphics.hLine(windowX + 12, windowX + windowW - 12, y, 0x18A98755);
+            graphics.hLine(windowX + 12, windowX + windowW - 12, y, gridColor);
         }
     }
 
     private void drawTopBar(GuiGraphics graphics) {
-        graphics.fill(modelX, windowY + 16, modelX + modelW, windowY + 42, 0xF6F4E3C6);
-        graphics.fill(modelX, windowY + 42, modelX + modelW, windowY + 44, 0xFF7B5A2E);
+        graphics.fill(modelX, windowY + 16, modelX + modelW, windowY + 42, panelFill());
+        graphics.fill(modelX, windowY + 42, modelX + modelW, windowY + 44, outlineColor());
         String title = renamingMain == null ? tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id) : tr("gui.neostructuremapper.rename", renamingMain + "_");
-        graphics.drawCenteredString(font, title, modelX + modelW / 2, windowY + 24, 0xFF4C3218);
+        graphics.drawCenteredString(font, title, modelX + modelW / 2, windowY + 24, textColor());
     }
 
     private void drawToolbar(GuiGraphics graphics) {
-        graphics.fill(toolbarX - 6, toolbarY - 8, toolbarX + 36, toolbarY + 128, 0xF6F4E3C6);
+        drawToolButton(graphics, layerButtonX(), layerButtonY(), Icon.LAYERS, layerMode);
+        graphics.fill(toolbarX - 6, toolbarY - 8, toolbarX + 36, toolbarY + 128, panelFill());
         drawToolButton(graphics, toolbarX, toolbarY, Icon.SELECT, mode == Mode.SELECT);
         drawToolButton(graphics, toolbarX, toolbarY + 40, Icon.DELETE, mode == Mode.DELETE);
         drawToolButton(graphics, toolbarX, toolbarY + 80, Icon.EXPORT, exportMenu);
@@ -386,9 +416,17 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawToolButton(GuiGraphics graphics, int x, int y, Icon icon, boolean selected) {
-        graphics.fill(x, y, x + 28, y + 28, selected ? 0xFFFFD37A : 0xFFE7D2A7);
-        graphics.renderOutline(x, y, 28, 28, 0xFF7B5A2E);
-        drawIcon(graphics, icon, x + 3, y + 3, 22, 22, 0xFF3C2814);
+        graphics.fill(x, y, x + 28, y + 28, buttonFill(selected));
+        graphics.renderOutline(x, y, 28, 28, outlineColor());
+        drawIcon(graphics, icon, x + 3, y + 3, 22, 22, layerMode ? 0xFF173A56 : 0xFF3C2814);
+    }
+
+    private int layerButtonX() {
+        return windowX + 16;
+    }
+
+    private int layerButtonY() {
+        return windowY + 16;
     }
 
     private void drawIcon(GuiGraphics graphics, Icon icon, int x, int y, int w, int h, int color) {
@@ -419,6 +457,19 @@ public final class DiagramScreen extends Screen {
             }
             case PEN -> drawPencilIcon(graphics, x, y, w, h);
             case ERASER -> drawEraserIcon(graphics, x, y, w, h);
+            case LAYERS -> drawLayerStackIcon(graphics, x, y, w, h, color);
+        }
+    }
+
+    private void drawLayerStackIcon(GuiGraphics graphics, int x, int y, int w, int h, int color) {
+        for (int i = 0; i < 3; i++) {
+            int top = y + 4 + i * 5;
+            int left = x + 4;
+            int right = x + w - 5;
+            graphics.hLine(left + 3, right, top, color);
+            graphics.hLine(left, right - 3, top + 3, color);
+            graphics.vLine(left, top + 1, top + 3, color);
+            graphics.vLine(right, top, top + 2, color);
         }
     }
 
@@ -462,16 +513,16 @@ public final class DiagramScreen extends Screen {
         int x = toolbarX + 36;
         int y = toolbarY + 80;
         int w = 128;
-        graphics.fill(x, y, x + w, y + labels.length * 22 + 6, 0xF8F4E3C6);
-        graphics.renderOutline(x, y, w, labels.length * 22 + 6, 0xFF7B5A2E);
+        graphics.fill(x, y, x + w, y + labels.length * 22 + 6, panelFill());
+        graphics.renderOutline(x, y, w, labels.length * 22 + 6, outlineColor());
         for (int i = 0; i < labels.length; i++) {
-            graphics.drawString(font, labels[i], x + 8, y + 8 + i * 22, 0xFF3C2814, false);
+            graphics.drawString(font, labels[i], x + 8, y + 8 + i * 22, layerMode ? 0xFF173A56 : 0xFF3C2814, false);
         }
     }
 
     private void drawModel(GuiGraphics graphics) {
-        graphics.fill(modelX, modelY, modelX + modelW, modelY + modelH, 0xEAF9EED3);
-        graphics.renderOutline(modelX, modelY, modelW, modelH, 0xFF7B5A2E);
+        graphics.fill(modelX, modelY, modelX + modelW, modelY + modelH, modelFill());
+        graphics.renderOutline(modelX, modelY, modelW, modelH, outlineColor());
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
         List<ClientSceneRenderer.BoundsOverlay> overlays = subSelectionOverlays();
@@ -484,7 +535,13 @@ public final class DiagramScreen extends Screen {
         if (hoveredBlock != null && !hoveredBlock.equals(activeBlock)) {
             overlays.add(blockOverlay(hoveredBlock, 0xFFFFFF55));
         }
-        ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, peeledLayers, null, overlays, mainPanX, mainPanY);
+        if (layerMode) {
+            Integer focusY = hoveredBlock == null ? null : PositionKey.parse(hoveredBlock).getY();
+            float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY.get().floatValue();
+            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, null, focusY, (block, layerY) -> focusY == null || layerY == focusY ? 1.0F : transparentAlpha, false, true, overlays, mainPanX, mainPanY);
+        } else {
+            ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, peeledLayers, null, overlays, mainPanX, mainPanY);
+        }
     }
 
     private List<ClientSceneRenderer.BoundsOverlay> subSelectionOverlays() {
@@ -501,9 +558,9 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawFooter(GuiGraphics graphics) {
-        String keys = tr("gui.neostructuremapper.footer");
-        graphics.fill(modelX, windowY + windowH - 40, modelX + modelW, windowY + windowH - 18, 0xDDF4E3C6);
-        graphics.drawString(font, keys, modelX + 8, windowY + windowH - 33, 0xFF4C3218, false);
+        String keys = tr(layerMode ? "gui.neostructuremapper.footer.layered" : "gui.neostructuremapper.footer");
+        graphics.fill(modelX, windowY + windowH - 40, modelX + modelW, windowY + windowH - 18, layerMode ? 0xDDE7F4FF : 0xDDF4E3C6);
+        graphics.drawString(font, keys, modelX + 8, windowY + windowH - 33, textColor(), false);
     }
 
     private void drawNotice(GuiGraphics graphics) {
@@ -826,6 +883,11 @@ public final class DiagramScreen extends Screen {
     }
 
     private boolean handleToolbarClick(double mouseX, double mouseY) {
+        if (inRect(mouseX, mouseY, layerButtonX(), layerButtonY(), 28, 28)) {
+            layerMode = !layerMode;
+            exportMenu = false;
+            return true;
+        }
         if (exportMenu) {
             String[] actions = {"export_portable", "export_ess", "export_png"};
             for (int i = 0; i < actions.length; i++) {
@@ -1106,9 +1168,13 @@ public final class DiagramScreen extends Screen {
         }
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        List<ClientSceneRenderer.ProjectedBlock> projected = ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, peeledLayers), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, mainPanX, mainPanY);
+        List<ClientSceneRenderer.ProjectedBlock> projected = layerMode
+                ? ClientSceneRenderer.projectLayered(blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, mainPanX, mainPanY, null)
+                : ClientSceneRenderer.project(ClientSceneRenderer.pickableBlocks(blocks, peeledLayers), bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, mainPanX, mainPanY);
         projected.sort(Comparator.comparingDouble(ClientSceneRenderer.ProjectedBlock::depth).reversed());
-        int radius = ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, mainZoom);
+        int radius = layerMode
+                ? ClientSceneRenderer.pickRadiusLayered(bounds, modelW - 8, modelH - 8, mainZoom, null)
+                : ClientSceneRenderer.pickRadius(bounds, modelW - 8, modelH - 8, mainZoom);
         for (ClientSceneRenderer.ProjectedBlock block : projected) {
             if (Math.abs(mouseX - block.x()) <= radius && Math.abs(mouseY - block.y()) <= radius) {
                 return block.sceneBlock().block().pos;
@@ -1306,7 +1372,7 @@ public final class DiagramScreen extends Screen {
 
     private void exportPngClientSide() {
         try {
-            Path path = ClientPngExporter.export(selection, contextDatabase, portable, mainYaw, mainPitch, peeledLayers);
+            Path path = ClientPngExporter.export(selection, contextDatabase, portable, mainYaw, mainPitch, peeledLayers, layerMode);
             Component message = Component.translatable("message.neostructuremapper.png_exported", String.valueOf(path.getFileName()));
             Minecraft.getInstance().player.displayClientMessage(message, true);
             showNotice(message, false);
@@ -1419,7 +1485,8 @@ public final class DiagramScreen extends Screen {
         DELETE,
         EXPORT,
         PEN,
-        ERASER
+        ERASER,
+        LAYERS
     }
 
     private record LaidGlyph(int index, RichTextDocument.Glyph glyph, int x, int y, int width) {

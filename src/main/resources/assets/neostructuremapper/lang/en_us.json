@@ -17,6 +17,7 @@
   "gui.neostructuremapper.export.ess": "ESS File",
   "gui.neostructuremapper.export.png": "PNG Image",
   "gui.neostructuremapper.footer": "L-drag: rotate | M-drag: pan | Wheel: zoom | -/=: peel layers | Right-click block: edit | Esc: close panel",
+  "gui.neostructuremapper.footer.layered": "L-drag: rotate | M-drag: pan | Wheel: zoom | Right-click block: edit | Esc: close panel",
   "gui.neostructuremapper.note": "Note",
   "gui.neostructuremapper.brush_size": "Size %s",
   "gui.neostructuremapper.sub_tags": "Sub-selection Tags",

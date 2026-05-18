@@ -17,6 +17,7 @@
   "gui.neostructuremapper.export.ess": "ESS 文件",
   "gui.neostructuremapper.export.png": "PNG 图像",
   "gui.neostructuremapper.footer": "左键拖拽：旋转 | 中键拖拽：平移 | 滚轮缩放 | -/= 剥离外层 | 右键方块编辑 | ESC 关闭二级菜单",
+  "gui.neostructuremapper.footer.layered": "左键拖拽：旋转 | 中键拖拽：平移 | 滚轮缩放 | 右键方块编辑 | ESC 关闭二级菜单",
   "gui.neostructuremapper.note": "备注",
   "gui.neostructuremapper.brush_size": "粗 %s",
   "gui.neostructuremapper.sub_tags": "子选区标签",

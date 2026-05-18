@@ -42,6 +42,10 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
 
 public final class ClientSceneRenderer {
+    private static final float LAYER_GAP = 0.5F;
+    private static final float LAYER_FOCUS_SHIFT = 0.5F;
+    private static final YOffsetProvider ZERO_Y_OFFSET = y -> 0.0F;
+
     private ClientSceneRenderer() {
     }
 
@@ -90,9 +94,23 @@ public final class ClientSceneRenderer {
 
     public static List<ProjectedBlock> project(List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, float panX, float panY) {
         List<ProjectedBlock> projected = new ArrayList<>();
+        Geometry geometry = geometry(bounds, areaW, areaH, zoom);
         for (SceneBlock block : blocks) {
             BlockPos pos = block.block.blockPos();
-            ProjectedPoint point = projectPoint(bounds, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F, areaX, areaY, areaW, areaH, zoom, yaw, pitch, panX, panY);
+            ProjectedPoint point = projectPoint(geometry, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F, areaX, areaY, areaW, areaH, yaw, pitch, panX, panY);
+            projected.add(new ProjectedBlock(block, point.x, point.y, point.depth));
+        }
+        projected.sort((a, b) -> Float.compare(a.depth, b.depth));
+        return projected;
+    }
+
+    public static List<ProjectedBlock> projectLayered(List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, float panX, float panY, Integer focusY) {
+        List<ProjectedBlock> projected = new ArrayList<>();
+        Geometry geometry = layeredGeometry(bounds, areaW, areaH, zoom, focusY);
+        for (SceneBlock block : blocks) {
+            BlockPos pos = block.block.blockPos();
+            float yOffset = layeredOffset(bounds, pos.getY(), focusY);
+            ProjectedPoint point = projectPoint(geometry, pos.getX() + 0.5F, pos.getY() + 0.5F + yOffset, pos.getZ() + 0.5F, areaX, areaY, areaW, areaH, yaw, pitch, panX, panY);
             projected.add(new ProjectedBlock(block, point.x, point.y, point.depth));
         }
         projected.sort((a, b) -> Float.compare(a.depth, b.depth));
@@ -104,7 +122,11 @@ public final class ClientSceneRenderer {
     }
 
     public static ProjectedPoint projectPoint(SelectionBounds bounds, float worldX, float worldY, float worldZ, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, float panX, float panY) {
-        float scale = scale(bounds, areaW, areaH, zoom);
+        return projectPoint(geometry(bounds, areaW, areaH, zoom), worldX, worldY, worldZ, areaX, areaY, areaW, areaH, yaw, pitch, panX, panY);
+    }
+
+    private static ProjectedPoint projectPoint(Geometry geometry, float worldX, float worldY, float worldZ, int areaX, int areaY, int areaW, int areaH, float yaw, float pitch, float panX, float panY) {
+        float scale = geometry.scale;
         float centerX = areaX + areaW / 2.0F + panX;
         float centerY = areaY + areaH / 2.0F + panY;
         double yawRad = Math.toRadians(yaw);
@@ -113,12 +135,9 @@ public final class ClientSceneRenderer {
         float sinY = (float) Math.sin(yawRad);
         float cosP = (float) Math.cos(pitchRad);
         float sinP = (float) Math.sin(pitchRad);
-        float boundsCenterX = (bounds.minX() + bounds.maxX() + 1) / 2.0F;
-        float boundsCenterY = (bounds.minY() + bounds.maxY() + 1) / 2.0F;
-        float boundsCenterZ = (bounds.minZ() + bounds.maxZ() + 1) / 2.0F;
-        float x = worldX - boundsCenterX;
-        float y = worldY - boundsCenterY;
-        float z = worldZ - boundsCenterZ;
+        float x = worldX - geometry.centerX;
+        float y = worldY - geometry.centerY;
+        float z = worldZ - geometry.centerZ;
         float rx = x * cosY + z * sinY;
         float rz = -x * sinY + z * cosY;
         float ry = y * cosP - rz * sinP;
@@ -159,6 +178,13 @@ public final class ClientSceneRenderer {
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor, List<BoundsOverlay> overlays) {
         renderAlphaGroups(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, shellDepths(blocks), overlays, scissor);
+    }
+
+    public static void renderLayered(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, Integer focusY, LayerAlpha alphaProvider, boolean fullOpaqueFaces, boolean scissor, List<BoundsOverlay> overlays, float panX, float panY) {
+        YOffsetProvider yOffsets = y -> layeredOffset(bounds, y, focusY);
+        Geometry geometry = layeredGeometry(bounds, areaW, areaH, zoom, focusY);
+        List<RenderGroup> groups = layeredGroups(blocks, bounds, alphaProvider, fullOpaqueFaces);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, splitLayeredOverlays(overlays), scissor, panX, panY, geometry, yOffsets);
     }
 
     public static void renderPngNoted(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, BlockSelector notedSelector, List<BoundsOverlay> overlays) {
@@ -203,6 +229,10 @@ public final class ClientSceneRenderer {
         return Math.max(10, Math.round(scale(bounds, areaW, areaH, zoom) * 0.62F));
     }
 
+    public static int pickRadiusLayered(SelectionBounds bounds, int areaW, int areaH, float zoom, Integer focusY) {
+        return Math.max(10, Math.round(layeredGeometry(bounds, areaW, areaH, zoom, focusY).scale * 0.62F));
+    }
+
     public static List<SceneBlock> pickableBlocks(List<SceneBlock> blocks, int peeledLayers) {
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
@@ -244,14 +274,14 @@ public final class ClientSceneRenderer {
     }
 
     private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor, float panX, float panY) {
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor, panX, panY, geometry(bounds, areaW, areaH, zoom), ZERO_Y_OFFSET);
+    }
+
+    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor, float panX, float panY, Geometry geometry, YOffsetProvider yOffsets) {
         if (groups.isEmpty()) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
-        float scale = scale(bounds, areaW, areaH, zoom);
-        float boundsCenterX = (bounds.minX() + bounds.maxX() + 1) / 2.0F;
-        float boundsCenterY = (bounds.minY() + bounds.maxY() + 1) / 2.0F;
-        float boundsCenterZ = (bounds.minZ() + bounds.maxZ() + 1) / 2.0F;
 
         graphics.flush();
         PoseStack pose = graphics.pose();
@@ -269,14 +299,14 @@ public final class ClientSceneRenderer {
             pose.pushPose();
             posePushed = true;
             pose.translate(areaX + areaW / 2.0F + panX, areaY + areaH / 2.0F + panY, 460.0F);
-            pose.scale(scale, -scale, scale);
+            pose.scale(geometry.scale, -geometry.scale, geometry.scale);
             pose.mulPose(Axis.XP.rotationDegrees(pitch));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             for (RenderGroup group : groups) {
                 if (group.alpha >= 0.999F) {
                     CullingBlockView cullingView = new CullingBlockView(group.cullBlocks, minecraft);
                     for (SceneBlock block : group.renderBlocks) {
-                        renderBlock(graphics, minecraft, pose, cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, 1.0F);
+                        renderBlock(graphics, minecraft, pose, cullingView, geometry, highlightedKey, block, 1.0F, yOffsets.offset(block));
                     }
                 }
             }
@@ -291,12 +321,12 @@ public final class ClientSceneRenderer {
                     }
                 }
             }
-            transparent.sort((a, b) -> Float.compare(projectDepth(b.block, bounds, yaw, pitch), projectDepth(a.block, bounds, yaw, pitch)));
+            transparent.sort((a, b) -> Float.compare(projectDepth(b.block, geometry, yaw, pitch, yOffsets.offset(b.block)), projectDepth(a.block, geometry, yaw, pitch, yOffsets.offset(a.block))));
             for (RenderItem item : transparent) {
-                renderBlock(graphics, minecraft, pose, item.cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, item.block, item.alpha);
+                renderBlock(graphics, minecraft, pose, item.cullingView, geometry, highlightedKey, item.block, item.alpha, yOffsets.offset(item.block));
             }
             graphics.flush();
-            renderBoundsOverlays(graphics, pose, overlays, boundsCenterX, boundsCenterY, boundsCenterZ);
+            renderBoundsOverlays(graphics, pose, overlays, geometry, yOffsets);
             graphics.flush();
         } finally {
             RenderSystem.depthMask(true);
@@ -313,7 +343,7 @@ public final class ClientSceneRenderer {
         }
     }
 
-    private static void renderBoundsOverlays(GuiGraphics graphics, PoseStack pose, List<BoundsOverlay> overlays, float boundsCenterX, float boundsCenterY, float boundsCenterZ) {
+    private static void renderBoundsOverlays(GuiGraphics graphics, PoseStack pose, List<BoundsOverlay> overlays, Geometry geometry, YOffsetProvider yOffsets) {
         if (overlays.isEmpty()) {
             return;
         }
@@ -326,25 +356,27 @@ public final class ClientSceneRenderer {
             float a = ((color >>> 24) & 255) / 255.0F;
             SelectionBounds boxBounds = overlay.bounds;
             double epsilon = 0.004D;
+            float minYOffset = yOffsets.offsetY(boxBounds.minY());
+            float maxYOffset = yOffsets.offsetY(boxBounds.maxY());
             AABB box = new AABB(
-                    boxBounds.minX() - boundsCenterX - epsilon,
-                    boxBounds.minY() - boundsCenterY - epsilon,
-                    boxBounds.minZ() - boundsCenterZ - epsilon,
-                    boxBounds.maxX() + 1.0D - boundsCenterX + epsilon,
-                    boxBounds.maxY() + 1.0D - boundsCenterY + epsilon,
-                    boxBounds.maxZ() + 1.0D - boundsCenterZ + epsilon);
+                    boxBounds.minX() - geometry.centerX - epsilon,
+                    boxBounds.minY() + minYOffset - geometry.centerY - epsilon,
+                    boxBounds.minZ() - geometry.centerZ - epsilon,
+                    boxBounds.maxX() + 1.0D - geometry.centerX + epsilon,
+                    boxBounds.maxY() + 1.0D + maxYOffset - geometry.centerY + epsilon,
+                    boxBounds.maxZ() + 1.0D - geometry.centerZ + epsilon);
             LevelRenderer.renderLineBox(pose, consumer, box, r, g, b, Math.max(a, 0.88F));
         }
     }
 
-    private static void renderBlock(GuiGraphics graphics, Minecraft minecraft, PoseStack pose, CullingBlockView cullingView, float boundsCenterX, float boundsCenterY, float boundsCenterZ, String highlightedKey, SceneBlock block, float alpha) {
+    private static void renderBlock(GuiGraphics graphics, Minecraft minecraft, PoseStack pose, CullingBlockView cullingView, Geometry geometry, String highlightedKey, SceneBlock block, float alpha, float yOffset) {
         BlockState state = block.block.blockState();
         if (state.getRenderShape() == RenderShape.INVISIBLE) {
             return;
         }
         pose.pushPose();
         BlockPos pos = block.block.blockPos();
-        pose.translate(pos.getX() - boundsCenterX, pos.getY() - boundsCenterY, pos.getZ() - boundsCenterZ);
+        pose.translate(pos.getX() - geometry.centerX, pos.getY() + yOffset - geometry.centerY, pos.getZ() - geometry.centerZ);
         BlockRenderDispatcher dispatcher = minecraft.getBlockRenderer();
         if (state.getRenderShape() == RenderShape.MODEL) {
             var model = dispatcher.getBlockModel(state);
@@ -363,11 +395,11 @@ public final class ClientSceneRenderer {
         pose.popPose();
     }
 
-    private static float projectDepth(SceneBlock block, SelectionBounds bounds, float yaw, float pitch) {
+    private static float projectDepth(SceneBlock block, Geometry geometry, float yaw, float pitch, float yOffset) {
         BlockPos pos = block.block.blockPos();
-        float x = pos.getX() + 0.5F - (bounds.minX() + bounds.maxX() + 1) / 2.0F;
-        float y = pos.getY() + 0.5F - (bounds.minY() + bounds.maxY() + 1) / 2.0F;
-        float z = pos.getZ() + 0.5F - (bounds.minZ() + bounds.maxZ() + 1) / 2.0F;
+        float x = pos.getX() + 0.5F - geometry.centerX;
+        float y = pos.getY() + 0.5F + yOffset - geometry.centerY;
+        float z = pos.getZ() + 0.5F - geometry.centerZ;
         double yawRad = Math.toRadians(yaw);
         double pitchRad = Math.toRadians(pitch);
         float rz = -x * (float) Math.sin(yawRad) + z * (float) Math.cos(yawRad);
@@ -413,9 +445,94 @@ public final class ClientSceneRenderer {
     }
 
     private static float scale(SelectionBounds bounds, int areaW, int areaH, float zoom) {
-        float largest = Math.max(bounds.sizeX(), Math.max(bounds.sizeY(), bounds.sizeZ()));
+        return scaleForLargest(Math.max(bounds.sizeX(), Math.max(bounds.sizeY(), bounds.sizeZ())), areaW, areaH, zoom);
+    }
+
+    private static float scaleForLargest(float largest, int areaW, int areaH, float zoom) {
         float base = Math.min(areaW, areaH) / Math.max(2.0F, largest + 2.0F);
         return Math.max(10.0F, base * zoom);
+    }
+
+    private static Geometry geometry(SelectionBounds bounds, int areaW, int areaH, float zoom) {
+        return new Geometry(
+                (bounds.minX() + bounds.maxX() + 1) / 2.0F,
+                (bounds.minY() + bounds.maxY() + 1) / 2.0F,
+                (bounds.minZ() + bounds.maxZ() + 1) / 2.0F,
+                scale(bounds, areaW, areaH, zoom));
+    }
+
+    private static Geometry layeredGeometry(SelectionBounds bounds, int areaW, int areaH, float zoom, Integer focusY) {
+        float minY = bounds.minY() + layeredOffset(bounds, bounds.minY(), focusY);
+        float maxY = bounds.maxY() + 1.0F + layeredOffset(bounds, bounds.maxY(), focusY);
+        float largest = Math.max(bounds.sizeX(), Math.max(maxY - minY, bounds.sizeZ()));
+        return new Geometry(
+                (bounds.minX() + bounds.maxX() + 1) / 2.0F,
+                (minY + maxY) / 2.0F,
+                (bounds.minZ() + bounds.maxZ() + 1) / 2.0F,
+                scaleForLargest(largest, areaW, areaH, zoom));
+    }
+
+    private static float layeredOffset(SelectionBounds bounds, int y, Integer focusY) {
+        float offset = (y - bounds.minY()) * LAYER_GAP;
+        if (focusY != null) {
+            if (y > focusY) {
+                offset += LAYER_FOCUS_SHIFT;
+            } else if (y < focusY) {
+                offset -= LAYER_FOCUS_SHIFT;
+            }
+        }
+        return offset;
+    }
+
+    private static List<RenderGroup> layeredGroups(List<SceneBlock> blocks, SelectionBounds bounds, LayerAlpha alphaProvider, boolean fullOpaqueFaces) {
+        Map<Integer, List<SceneBlock>> layers = new LinkedHashMap<>();
+        for (int y = bounds.minY(); y <= bounds.maxY(); y++) {
+            layers.put(y, new ArrayList<>());
+        }
+        for (SceneBlock block : blocks) {
+            layers.computeIfAbsent(block.block.blockPos().getY(), ignored -> new ArrayList<>()).add(block);
+        }
+        List<RenderGroup> groups = new ArrayList<>();
+        for (Map.Entry<Integer, List<SceneBlock>> entry : layers.entrySet()) {
+            List<SceneBlock> layer = entry.getValue();
+            if (layer.isEmpty()) {
+                continue;
+            }
+            List<SceneBlock> opaque = new ArrayList<>();
+            List<SceneBlock> transparent = new ArrayList<>();
+            float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY.get().floatValue();
+            for (SceneBlock block : layer) {
+                float alpha = Math.max(0.0F, Math.min(1.0F, alphaProvider.alpha(block, entry.getKey())));
+                if (alpha >= 0.999F) {
+                    opaque.add(block);
+                } else if (alpha > 0.01F) {
+                    transparent.add(block);
+                    transparentAlpha = alpha;
+                }
+            }
+            if (!opaque.isEmpty()) {
+                Collection<SceneBlock> cullBlocks = fullOpaqueFaces && opaque.size() != layer.size() ? List.of() : layer;
+                groups.add(new RenderGroup(opaque, cullBlocks, 1.0F));
+            }
+            if (!transparent.isEmpty()) {
+                groups.add(new RenderGroup(transparent, layer, transparentAlpha));
+            }
+        }
+        return groups;
+    }
+
+    private static List<BoundsOverlay> splitLayeredOverlays(List<BoundsOverlay> overlays) {
+        if (overlays.isEmpty()) {
+            return overlays;
+        }
+        List<BoundsOverlay> result = new ArrayList<>();
+        for (BoundsOverlay overlay : overlays) {
+            SelectionBounds bounds = overlay.bounds;
+            for (int y = bounds.minY(); y <= bounds.maxY(); y++) {
+                result.add(new BoundsOverlay(new SelectionBounds(bounds.minX(), y, bounds.minZ(), bounds.maxX(), y, bounds.maxZ()), overlay.argb));
+            }
+        }
+        return result;
     }
 
     private static Map<String, Integer> shellDepths(List<SceneBlock> blocks) {
@@ -450,6 +567,18 @@ public final class ClientSceneRenderer {
     }
 
     private record RenderItem(SceneBlock block, CullingBlockView cullingView, float alpha) {
+    }
+
+    private record Geometry(float centerX, float centerY, float centerZ, float scale) {
+    }
+
+    @FunctionalInterface
+    private interface YOffsetProvider {
+        float offsetY(int y);
+
+        default float offset(SceneBlock block) {
+            return offsetY(block.block.blockPos().getY());
+        }
     }
 
     private static final class CullingBlockView implements BlockAndTintGetter {
@@ -539,5 +668,10 @@ public final class ClientSceneRenderer {
     @FunctionalInterface
     public interface BlockSelector {
         boolean test(SceneBlock block);
+    }
+
+    @FunctionalInterface
+    public interface LayerAlpha {
+        float alpha(SceneBlock block, int layerY);
     }
 }

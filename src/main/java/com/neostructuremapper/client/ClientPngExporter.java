@@ -22,8 +22,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
@@ -41,11 +43,11 @@ public final class ClientPngExporter {
     private ClientPngExporter() {
     }
 
-    public static Path export(MainSelection selection, SelectionDatabase context, boolean portable, float yaw, float pitch, int peeledLayers) throws IOException {
+    public static Path export(MainSelection selection, SelectionDatabase context, boolean portable, float yaw, float pitch, int peeledLayers, boolean layerMode) throws IOException {
         Minecraft minecraft = Minecraft.getInstance();
         List<ClientSceneRenderer.SceneBlock> blocks = ClientSceneRenderer.collect(selection, context, portable);
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        List<AnnotationBox> annotationBoxes = annotationBoxes(blocks);
+        List<AnnotationBox> annotationBoxes = annotationBoxes(blocks, NSMConfig.PNG_SHOW_BLOCK_CONTENTS.get());
         float exportYaw = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_YAW : yaw;
         float exportPitch = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_PITCH : pitch;
         int modelWidth = Math.max(720, (bounds.sizeX() + bounds.sizeZ()) * 42 + 260);
@@ -64,7 +66,11 @@ public final class ClientPngExporter {
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         boolean modelViewPushed = false;
         try {
-            target.setClearColor(0.93F, 0.87F, 0.74F, 1.0F);
+            if (layerMode) {
+                target.setClearColor(0.86F, 0.93F, 0.98F, 1.0F);
+            } else {
+                target.setClearColor(0.93F, 0.87F, 0.74F, 1.0F);
+            }
             target.clear(Minecraft.ON_OSX);
             target.bindWrite(true);
             RenderSystem.backupProjectionMatrix();
@@ -77,14 +83,14 @@ public final class ClientPngExporter {
             RenderSystem.applyModelViewMatrix();
             RenderSystem.viewport(0, 0, width, height);
             GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
-            drawBlueprintBackground(graphics, width, height);
+            drawBlueprintBackground(graphics, width, height, layerMode);
             int modelX = 40;
             int modelY = 116;
             int modelW = modelWidth - 80;
             int modelH = modelHeight - 124;
             drawExportInfo(graphics, selection, modelX, 24);
-            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers);
-            drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch);
+            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers, layerMode);
+            drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch, layerMode);
             graphics.drawString(minecraft.font, NeoStructureMapper.MOD_NAME, width - 238, height - 34, 0x99614A2A, false);
             graphics.flush();
             try (NativeImage image = Screenshot.takeScreenshot(target)) {
@@ -105,21 +111,26 @@ public final class ClientPngExporter {
         return path;
     }
 
-    private static void drawBlueprintBackground(GuiGraphics graphics, int width, int height) {
-        graphics.fill(0, 0, width, height, 0xFFEADDBF);
+    private static void drawBlueprintBackground(GuiGraphics graphics, int width, int height, boolean layerMode) {
+        graphics.fill(0, 0, width, height, layerMode ? 0xFFDCEEFF : 0xFFEADDBF);
+        int gridColor = layerMode ? 0x33588FB2 : 0x22A98755;
         for (int x = 0; x < width; x += 24) {
-            graphics.vLine(x, 0, height, 0x22A98755);
+            graphics.vLine(x, 0, height, gridColor);
         }
         for (int y = 0; y < height; y += 24) {
-            graphics.hLine(0, width, y, 0x22A98755);
+            graphics.hLine(0, width, y, gridColor);
         }
     }
 
-    private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int peeledLayers) {
-        graphics.fill(x, y, x + w, y + h, 0xDDF9EED3);
-        graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
+    private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int peeledLayers, boolean layerMode) {
+        graphics.fill(x, y, x + w, y + h, layerMode ? 0xDDEAF6FF : 0xDDF9EED3);
+        graphics.renderOutline(x, y, w, h, layerMode ? 0xFF3D6F99 : 0xFF7B5A2E);
         NSMConfig.PngMode mode = NSMConfig.PNG_MODE.get();
         List<ClientSceneRenderer.BoundsOverlay> overlays = boundsOverlays(selection);
+        if (layerMode) {
+            drawLayeredModel(graphics, blocks, bounds, x, y, w, h, yaw, pitch, mode, overlays);
+            return;
+        }
         if (mode == NSMConfig.PngMode.ONION) {
             ClientSceneRenderer.renderPngOnion(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, overlays);
             return;
@@ -129,6 +140,20 @@ public final class ClientPngExporter {
             return;
         }
         ClientSceneRenderer.render(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, (block, depth, deepest) -> 1.0F, false, overlays);
+    }
+
+    private static void drawLayeredModel(GuiGraphics graphics, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, NSMConfig.PngMode mode, List<ClientSceneRenderer.BoundsOverlay> overlays) {
+        float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY.get().floatValue();
+        if (mode == NSMConfig.PngMode.ONION) {
+            Set<Integer> notedLayers = notedLayers(blocks);
+            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> notedLayers.contains(layerY) ? 1.0F : transparentAlpha, false, false, overlays, 0.0F, 0.0F);
+            return;
+        }
+        if (mode == NSMConfig.PngMode.NOTED) {
+            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> hasNote(block.owner(), block.block().pos) ? 1.0F : transparentAlpha, true, false, overlays, 0.0F, 0.0F);
+            return;
+        }
+        ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> 1.0F, false, false, overlays, 0.0F, 0.0F);
     }
 
     private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y) {
@@ -153,10 +178,13 @@ public final class ClientPngExporter {
         return Component.translatable(key, args).getString();
     }
 
-    private static void drawCallouts(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, List<AnnotationBox> boxes, int modelX, int modelY, int modelW, int modelH, int boxX, float yaw, float pitch) {
+    private static void drawCallouts(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, List<AnnotationBox> boxes, int modelX, int modelY, int modelW, int modelH, int boxX, float yaw, float pitch, boolean layerMode) {
         Minecraft minecraft = Minecraft.getInstance();
         Map<String, ClientSceneRenderer.ProjectedBlock> projected = new HashMap<>();
-        for (ClientSceneRenderer.ProjectedBlock block : ClientSceneRenderer.project(blocks, bounds, modelX + 6, modelY + 6, modelW - 12, modelH - 12, 1.0F, yaw, pitch)) {
+        List<ClientSceneRenderer.ProjectedBlock> projectedBlocks = layerMode
+                ? ClientSceneRenderer.projectLayered(blocks, bounds, modelX + 6, modelY + 6, modelW - 12, modelH - 12, 1.0F, yaw, pitch, 0.0F, 0.0F, null)
+                : ClientSceneRenderer.project(blocks, bounds, modelX + 6, modelY + 6, modelW - 12, modelH - 12, 1.0F, yaw, pitch);
+        for (ClientSceneRenderer.ProjectedBlock block : projectedBlocks) {
             projected.put(block.sceneBlock().block().pos, block);
         }
         int y = 130;
@@ -224,12 +252,24 @@ public final class ClientPngExporter {
         return annotation != null && annotation.hasVisibleContent();
     }
 
-    private static List<AnnotationBox> annotationBoxes(List<ClientSceneRenderer.SceneBlock> blocks) {
+    private static Set<Integer> notedLayers(List<ClientSceneRenderer.SceneBlock> blocks) {
+        Set<Integer> result = new HashSet<>();
+        for (ClientSceneRenderer.SceneBlock block : blocks) {
+            if (hasNote(block.owner(), block.block().pos)) {
+                result.add(block.block().blockPos().getY());
+            }
+        }
+        return result;
+    }
+
+    private static List<AnnotationBox> annotationBoxes(List<ClientSceneRenderer.SceneBlock> blocks, boolean showBlockContents) {
         List<AnnotationBox> result = new ArrayList<>();
         for (ClientSceneRenderer.SceneBlock block : blocks) {
             BlockAnnotation annotation = block.owner().annotations.get(block.block().pos);
-            if ((annotation != null && annotation.hasVisibleContent()) || !block.block().inventory.isEmpty()) {
-                result.add(new AnnotationBox(block.block().pos, block.owner(), block.block().inventory));
+            boolean hasAnnotation = annotation != null && annotation.hasVisibleContent();
+            boolean hasContents = showBlockContents && !block.block().inventory.isEmpty();
+            if (hasAnnotation || hasContents) {
+                result.add(new AnnotationBox(block.block().pos, block.owner(), showBlockContents ? block.block().inventory : List.of()));
             }
         }
         return result;
