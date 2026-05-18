@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 public final class MainSelection {
@@ -46,10 +45,6 @@ public final class MainSelection {
 
     public BlockAnnotation annotationFor(String pos) {
         return annotations.computeIfAbsent(pos, BlockAnnotation::new);
-    }
-
-    public BlockAnnotation annotationFor(BlockPos pos) {
-        return annotationFor(PositionKey.of(pos));
     }
 
     public void putAnnotation(BlockAnnotation annotation) {

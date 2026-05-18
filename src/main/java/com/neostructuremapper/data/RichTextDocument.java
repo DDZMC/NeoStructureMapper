@@ -32,10 +32,6 @@ public final class RichTextDocument {
         return glyphs;
     }
 
-    public void clear() {
-        glyphs.clear();
-    }
-
     public void setPlain(String text, String color, boolean bold, boolean italic) {
         glyphs.clear();
         insert(0, text == null ? "" : text, color, bold, italic);

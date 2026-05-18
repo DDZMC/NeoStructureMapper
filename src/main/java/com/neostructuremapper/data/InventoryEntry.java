@@ -17,11 +17,6 @@ public record InventoryEntry(String itemId, int count) {
         return new ItemStack(item, Math.max(1, count));
     }
 
-    public String displayName() {
-        ItemStack stack = toStack();
-        return stack.isEmpty() ? itemId : stack.getHoverName().getString();
-    }
-
     public JsonObject toJson() {
         JsonObject json = new JsonObject();
         json.addProperty("itemId", itemId);

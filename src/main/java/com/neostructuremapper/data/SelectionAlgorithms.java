@@ -2,7 +2,6 @@ package com.neostructuremapper.data;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,15 +36,6 @@ public final class SelectionAlgorithms {
             color = 0x8A8A8A;
         }
         return 0xFF000000 | (color & 0x00FFFFFF);
-    }
-
-    public static List<SavedBlock> sortedForIsometric(Collection<SavedBlock> blocks) {
-        List<SavedBlock> list = new ArrayList<>(blocks);
-        list.sort(Comparator.comparingInt((SavedBlock block) -> {
-            BlockPos pos = block.blockPos();
-            return pos.getX() + pos.getZ() + pos.getY();
-        }).thenComparingInt(block -> block.blockPos().getY()));
-        return list;
     }
 
     public static Map<String, Integer> shellDepths(Collection<SavedBlock> blocks) {
@@ -91,29 +81,6 @@ public final class SelectionAlgorithms {
             }
         }
         return found;
-    }
-
-    public static List<String> wrappedLines(String text, int maxCharacters) {
-        List<String> lines = new ArrayList<>();
-        if (text == null || text.isEmpty()) {
-            return lines;
-        }
-        for (String rawLine : text.split("\\R", -1)) {
-            String current = rawLine;
-            while (current.length() > maxCharacters) {
-                lines.add(current.substring(0, maxCharacters));
-                current = current.substring(maxCharacters);
-            }
-            lines.add(current);
-        }
-        return lines;
-    }
-
-    public static String shorten(String value, int maxCharacters) {
-        if (value == null || value.length() <= maxCharacters) {
-            return value == null ? "" : value;
-        }
-        return value.substring(0, Math.max(0, maxCharacters - 1)) + "…";
     }
 
     private static boolean isExposed(String key, Set<String> remaining) {

@@ -145,14 +145,6 @@ public final class ClientSceneRenderer {
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true);
     }
 
-    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider) {
-        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, true);
-    }
-
-    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor) {
-        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, scissor, List.of());
-    }
-
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor, List<BoundsOverlay> overlays) {
         renderAlphaGroups(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, alphaProvider, shellDepths(blocks), overlays, scissor);
     }

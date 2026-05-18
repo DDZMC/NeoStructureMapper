@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import net.minecraft.server.level.ServerPlayer;
 
 public final class EssExporter {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
@@ -17,7 +16,7 @@ public final class EssExporter {
     private EssExporter() {
     }
 
-    public static Path export(MainSelection selection, ServerPlayer player) throws IOException {
+    public static Path export(MainSelection selection) throws IOException {
         Path directory = SelectionStorage.exportDirectory();
         Files.createDirectories(directory);
         Path path = directory.resolve(baseName(selection) + "-" + LocalDateTime.now().format(FILE_TIME) + ".ess");

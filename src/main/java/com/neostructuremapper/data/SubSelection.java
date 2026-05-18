@@ -24,10 +24,6 @@ public final class SubSelection {
         return "Sub Selection #" + id;
     }
 
-    public String displayName() {
-        return hasDefaultName() ? defaultName(id) : name;
-    }
-
     public Component displayComponent() {
         return hasDefaultName() ? Component.translatable("selection.neostructuremapper.sub.default", String.valueOf(id)) : Component.literal(name);
     }

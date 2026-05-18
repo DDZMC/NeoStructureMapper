@@ -141,7 +141,7 @@ public final class ServerPayloadHandler {
             return;
         }
         try {
-            Path path = EssExporter.export(source.get(), player);
+            Path path = EssExporter.export(source.get());
             String fileName = String.valueOf(path.getFileName());
             player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess", fileName), true);
             sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess", fileName, false));
@@ -211,7 +211,6 @@ public final class ServerPayloadHandler {
         } else {
             SelectionStorage.saveAndSync(player.serverLevel());
             if (reopen) {
-            SelectionDatabase database = SelectionStorage.database(player.serverLevel());
                 SelectionDatabase view = SelectionStorage.refreshIntersectingView(player.serverLevel(), selection);
                 PacketDistributor.sendToPlayer(player, OpenDiagramPayload.world(selection, DiagramDataCodec.databaseToJson(view)));
             }
