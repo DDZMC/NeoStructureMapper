@@ -238,53 +238,62 @@ public final class ClientSceneRenderer {
         float boundsCenterZ = (bounds.minZ() + bounds.maxZ() + 1) / 2.0F;
 
         graphics.flush();
-        if (scissor) {
-            graphics.enableScissor(areaX, areaY, areaX + areaW, areaY + areaH);
-        }
-        RenderSystem.enableDepthTest();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setupGui3DDiffuseLighting(new Vector3f(0.4F, 1.0F, -0.6F), new Vector3f(-0.4F, 1.0F, 0.6F));
         PoseStack pose = graphics.pose();
-        pose.pushPose();
-        pose.translate(areaX + areaW / 2.0F, areaY + areaH / 2.0F, 460.0F);
-        pose.scale(scale, -scale, scale);
-        pose.mulPose(Axis.XP.rotationDegrees(pitch));
-        pose.mulPose(Axis.YP.rotationDegrees(yaw));
-        for (RenderGroup group : groups) {
-            if (group.alpha >= 0.999F) {
-                CullingBlockView cullingView = new CullingBlockView(group.cullBlocks, minecraft);
-                for (SceneBlock block : group.renderBlocks) {
-                    renderBlock(graphics, minecraft, pose, cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, 1.0F);
+        boolean scissorEnabled = false;
+        boolean posePushed = false;
+        try {
+            if (scissor) {
+                graphics.enableScissor(areaX, areaY, areaX + areaW, areaY + areaH);
+                scissorEnabled = true;
+            }
+            RenderSystem.enableDepthTest();
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.setupGui3DDiffuseLighting(new Vector3f(0.4F, 1.0F, -0.6F), new Vector3f(-0.4F, 1.0F, 0.6F));
+            pose.pushPose();
+            posePushed = true;
+            pose.translate(areaX + areaW / 2.0F, areaY + areaH / 2.0F, 460.0F);
+            pose.scale(scale, -scale, scale);
+            pose.mulPose(Axis.XP.rotationDegrees(pitch));
+            pose.mulPose(Axis.YP.rotationDegrees(yaw));
+            for (RenderGroup group : groups) {
+                if (group.alpha >= 0.999F) {
+                    CullingBlockView cullingView = new CullingBlockView(group.cullBlocks, minecraft);
+                    for (SceneBlock block : group.renderBlocks) {
+                        renderBlock(graphics, minecraft, pose, cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, block, 1.0F);
+                    }
                 }
             }
-        }
-        graphics.flush();
-        RenderSystem.depthMask(false);
-        List<RenderItem> transparent = new ArrayList<>();
-        for (RenderGroup group : groups) {
-            if (group.alpha > 0.01F && group.alpha < 0.999F) {
-                CullingBlockView cullingView = new CullingBlockView(group.cullBlocks, minecraft);
-                for (SceneBlock block : group.renderBlocks) {
-                    transparent.add(new RenderItem(block, cullingView, group.alpha));
+            graphics.flush();
+            RenderSystem.depthMask(false);
+            List<RenderItem> transparent = new ArrayList<>();
+            for (RenderGroup group : groups) {
+                if (group.alpha > 0.01F && group.alpha < 0.999F) {
+                    CullingBlockView cullingView = new CullingBlockView(group.cullBlocks, minecraft);
+                    for (SceneBlock block : group.renderBlocks) {
+                        transparent.add(new RenderItem(block, cullingView, group.alpha));
+                    }
                 }
             }
-        }
-        transparent.sort((a, b) -> Float.compare(projectDepth(b.block, bounds, yaw, pitch), projectDepth(a.block, bounds, yaw, pitch)));
-        for (RenderItem item : transparent) {
-            renderBlock(graphics, minecraft, pose, item.cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, item.block, item.alpha);
-        }
-        graphics.flush();
-        renderBoundsOverlays(graphics, pose, overlays, boundsCenterX, boundsCenterY, boundsCenterZ);
-        graphics.flush();
-        RenderSystem.depthMask(true);
-        RenderSystem.clear(256, Minecraft.ON_OSX);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.disableBlend();
-        RenderSystem.disableDepthTest();
-        pose.popPose();
-        if (scissor) {
-            graphics.disableScissor();
+            transparent.sort((a, b) -> Float.compare(projectDepth(b.block, bounds, yaw, pitch), projectDepth(a.block, bounds, yaw, pitch)));
+            for (RenderItem item : transparent) {
+                renderBlock(graphics, minecraft, pose, item.cullingView, boundsCenterX, boundsCenterY, boundsCenterZ, highlightedKey, item.block, item.alpha);
+            }
+            graphics.flush();
+            renderBoundsOverlays(graphics, pose, overlays, boundsCenterX, boundsCenterY, boundsCenterZ);
+            graphics.flush();
+        } finally {
+            RenderSystem.depthMask(true);
+            RenderSystem.clear(256, Minecraft.ON_OSX);
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.disableBlend();
+            RenderSystem.disableDepthTest();
+            if (posePushed) {
+                pose.popPose();
+            }
+            if (scissorEnabled) {
+                graphics.disableScissor();
+            }
         }
     }
 

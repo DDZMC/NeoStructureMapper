@@ -25,6 +25,16 @@ public final class SelectionWandItem extends Item {
     }
 
     @Override
+    public boolean hasCraftingRemainingItem(ItemStack stack) {
+        return true;
+    }
+
+    @Override
+    public ItemStack getCraftingRemainingItem(ItemStack itemStack) {
+        return new ItemStack(this);
+    }
+
+    @Override
     public InteractionResult useOn(UseOnContext context) {
         if (context.getLevel().isClientSide) {
             return InteractionResult.SUCCESS;

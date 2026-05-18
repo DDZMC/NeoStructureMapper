@@ -11,7 +11,7 @@ public record DiagramActionPayload(String action, String json) implements Custom
     public static final CustomPacketPayload.Type<DiagramActionPayload> TYPE = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(NeoStructureMapper.MOD_ID, "diagram_action"));
     public static final StreamCodec<ByteBuf, DiagramActionPayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.stringUtf8(64), DiagramActionPayload::action,
-            ByteBufCodecs.stringUtf8(32_000), DiagramActionPayload::json,
+            ByteBufCodecs.stringUtf8(PayloadLimits.ACTION_JSON), DiagramActionPayload::json,
             DiagramActionPayload::new
     );
 

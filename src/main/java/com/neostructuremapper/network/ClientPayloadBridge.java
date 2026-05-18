@@ -1,6 +1,6 @@
 package com.neostructuremapper.network;
 
-import com.neostructuremapper.client.ClientHooks;
+import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
@@ -15,29 +15,33 @@ public final class ClientPayloadBridge {
     }
 
     public static void handleSync(SyncSelectionsPayload payload, IPayloadContext context) {
-        if (FMLEnvironment.dist == Dist.CLIENT) {
-            ClientHooks.handleSync(payload);
-        }
+        handleClientPayload("handleSync", SyncSelectionsPayload.class, payload);
     }
 
     public static void handleOpenDiagram(OpenDiagramPayload payload, IPayloadContext context) {
-        if (FMLEnvironment.dist == Dist.CLIENT) {
-            ClientHooks.handleOpenDiagram(payload);
-        }
+        handleClientPayload("handleOpenDiagram", OpenDiagramPayload.class, payload);
     }
 
     public static void handleOpenImport(OpenImportPayload payload, IPayloadContext context) {
-        if (FMLEnvironment.dist == Dist.CLIENT) {
-            ClientHooks.handleOpenImport(payload);
-        }
+        handleClientPayload("handleOpenImport", OpenImportPayload.class, payload);
     }
 
     public static void ignoreAction(DiagramActionPayload payload, IPayloadContext context) {
     }
 
     public static void handleDiagramNotice(DiagramNoticePayload payload, IPayloadContext context) {
-        if (FMLEnvironment.dist == Dist.CLIENT) {
-            ClientHooks.handleDiagramNotice(payload);
+        handleClientPayload("handleDiagramNotice", DiagramNoticePayload.class, payload);
+    }
+
+    private static <T> void handleClientPayload(String method, Class<T> payloadType, T payload) {
+        if (FMLEnvironment.dist != Dist.CLIENT) {
+            return;
+        }
+        try {
+            Class<?> hooks = Class.forName("com.neostructuremapper.client.ClientHooks");
+            hooks.getMethod(method, payloadType).invoke(null, payload);
+        } catch (ReflectiveOperationException ex) {
+            NeoStructureMapper.LOGGER.error("Failed to dispatch client payload {}", method, ex);
         }
     }
 }

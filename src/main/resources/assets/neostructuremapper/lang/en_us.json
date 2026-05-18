@@ -24,6 +24,7 @@
   "png.neostructuremapper.export_time": "Exported: %s",
   "png.neostructuremapper.exporter": "Exporter: %s",
   "message.neostructuremapper.unknown_action": "Unknown diagram action: %s",
+  "message.neostructuremapper.invalid_action_payload": "Invalid diagram action data",
   "message.neostructuremapper.export_portable": "Exported Portable Diagram",
   "message.neostructuremapper.export_ess": "Exported ESS: %s",
   "message.neostructuremapper.export_ess_failed": "ESS export failed: %s",

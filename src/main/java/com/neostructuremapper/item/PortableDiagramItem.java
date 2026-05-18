@@ -19,12 +19,15 @@ public final class PortableDiagramItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand usedHand) {
-        ItemStack stack = player.getItemInHand(usedHand);
+        ItemStack usedStack = player.getItemInHand(usedHand);
+        ItemStack mainHand = player.getMainHandItem();
+        ItemStack stack = mainHand.is(this) ? mainHand : usedStack;
+        int selectedSlot = mainHand.is(this) ? player.getInventory().selected : -1;
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
             DiagramDataCodec.readPortable(stack).ifPresentOrElse(selection -> PacketDistributor.sendToPlayer(serverPlayer,
-                            OpenDiagramPayload.portable(selection, player.getInventory().selected)),
+                            OpenDiagramPayload.portable(selection, selectedSlot)),
                     () -> player.displayClientMessage(Component.translatable("message.neostructuremapper.portable_no_data"), true));
         }
-        return InteractionResultHolder.success(stack);
+        return InteractionResultHolder.success(usedStack);
     }
 }

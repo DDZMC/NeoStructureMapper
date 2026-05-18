@@ -17,7 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 public record OpenImportPayload(String json) implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<OpenImportPayload> TYPE = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(NeoStructureMapper.MOD_ID, "open_import"));
     public static final StreamCodec<ByteBuf, OpenImportPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(32_000), OpenImportPayload::json,
+            ByteBufCodecs.stringUtf8(PayloadLimits.ACTION_JSON), OpenImportPayload::json,
             OpenImportPayload::new
     );
 

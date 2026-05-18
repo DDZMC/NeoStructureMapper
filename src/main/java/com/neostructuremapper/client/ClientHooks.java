@@ -2,6 +2,7 @@ package com.neostructuremapper.client;
 
 import com.neostructuremapper.data.DiagramDataCodec;
 import com.neostructuremapper.data.MainSelection;
+import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
@@ -19,18 +20,28 @@ public final class ClientHooks {
 
     public static void handleOpenDiagram(OpenDiagramPayload payload) {
         Minecraft.getInstance().execute(() -> {
-            MainSelection selection = DiagramDataCodec.selectionFromJson(payload.json());
-            Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft.screen instanceof DiagramScreen screen && screen.isSameSource(payload.portable(), payload.sourceId(), payload.selectedSlot())) {
-                screen.refreshData(selection, payload.contextJson());
-            } else {
-                minecraft.setScreen(new DiagramScreen(selection, payload.contextJson(), payload.portable(), payload.sourceId(), payload.selectedSlot()));
+            try {
+                MainSelection selection = DiagramDataCodec.selectionFromJson(payload.json());
+                Minecraft minecraft = Minecraft.getInstance();
+                if (minecraft.screen instanceof DiagramScreen screen && screen.isSameSource(payload.portable(), payload.sourceId(), payload.selectedSlot())) {
+                    screen.refreshData(selection, payload.contextJson());
+                } else {
+                    minecraft.setScreen(new DiagramScreen(selection, payload.contextJson(), payload.portable(), payload.sourceId(), payload.selectedSlot()));
+                }
+            } catch (RuntimeException ex) {
+                NeoStructureMapper.LOGGER.error("Failed to open diagram payload", ex);
             }
         });
     }
 
     public static void handleOpenImport(OpenImportPayload payload) {
-        Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(new ImportEssScreen(payload.json())));
+        Minecraft.getInstance().execute(() -> {
+            try {
+                Minecraft.getInstance().setScreen(new ImportEssScreen(payload.json()));
+            } catch (RuntimeException ex) {
+                NeoStructureMapper.LOGGER.error("Failed to open ESS import payload", ex);
+            }
+        });
     }
 
     public static void handleDiagramNotice(DiagramNoticePayload payload) {

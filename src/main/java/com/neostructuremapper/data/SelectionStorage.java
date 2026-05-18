@@ -18,6 +18,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -28,8 +29,12 @@ public final class SelectionStorage {
     }
 
     public static SelectionDatabase database(ServerLevel level) {
-        String key = dimensionKey(level);
+        String key = storageKey(level);
         return DATABASES.computeIfAbsent(key, ignored -> load(level));
+    }
+
+    public static void clearCache() {
+        DATABASES.clear();
     }
 
     public static MainSelection addMainSelection(ServerLevel level, ServerPlayer player, SelectionBounds bounds) {
@@ -122,15 +127,34 @@ public final class SelectionStorage {
 
     public static Path pathFor(ServerLevel level) {
         String safe = dimensionKey(level).replace(':', '_').replace('/', '_').replace('\\', '_');
-        return exportDirectory().resolve("selections-" + safe + ".json");
+        return selectionDirectory(level).resolve("selections-" + safe + ".json");
     }
 
     public static String dimensionKey(ServerLevel level) {
         return level.dimension().location().toString();
     }
 
+    private static String storageKey(ServerLevel level) {
+        return selectionDirectory(level).toAbsolutePath().normalize() + "|" + dimensionKey(level);
+    }
+
+    private static Path selectionDirectory(ServerLevel level) {
+        return level.getServer().getWorldPath(LevelResource.ROOT).resolve(NeoStructureMapper.MOD_ID);
+    }
+
+    private static Path legacyPathFor(ServerLevel level) {
+        String safe = dimensionKey(level).replace(':', '_').replace('/', '_').replace('\\', '_');
+        return exportDirectory().resolve("selections-" + safe + ".json");
+    }
+
     private static SelectionDatabase load(ServerLevel level) {
         Path path = pathFor(level);
+        if (!Files.exists(path)) {
+            Path legacyPath = legacyPathFor(level);
+            if (Files.exists(legacyPath)) {
+                path = legacyPath;
+            }
+        }
         if (!Files.exists(path)) {
             return new SelectionDatabase();
         }

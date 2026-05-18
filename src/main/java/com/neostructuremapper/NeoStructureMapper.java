@@ -1,14 +1,13 @@
 package com.neostructuremapper;
 
 import com.mojang.logging.LogUtils;
-import com.neostructuremapper.client.ClientStartup;
 import com.neostructuremapper.event.CommonEvents;
 import com.neostructuremapper.network.ModNetworking;
 import com.neostructuremapper.registry.ModBlocks;
 import com.neostructuremapper.registry.ModCreativeTabs;
 import com.neostructuremapper.registry.ModItems;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
@@ -30,7 +29,15 @@ public final class NeoStructureMapper {
         modContainer.registerConfig(ModConfig.Type.COMMON, NSMConfig.SPEC);
         NeoForge.EVENT_BUS.register(CommonEvents.class);
         if (FMLEnvironment.dist == Dist.CLIENT) {
-            ClientStartup.init();
+            initClient();
+        }
+    }
+
+    private static void initClient() {
+        try {
+            Class.forName("com.neostructuremapper.client.ClientStartup").getMethod("init").invoke(null);
+        } catch (ReflectiveOperationException ex) {
+            LOGGER.error("Failed to initialize Neo Structure Mapper client hooks", ex);
         }
     }
 }

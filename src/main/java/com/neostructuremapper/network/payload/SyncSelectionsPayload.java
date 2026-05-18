@@ -10,7 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 public record SyncSelectionsPayload(String json) implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<SyncSelectionsPayload> TYPE = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(NeoStructureMapper.MOD_ID, "sync_selections"));
     public static final StreamCodec<ByteBuf, SyncSelectionsPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(1_048_576), SyncSelectionsPayload::json,
+            ByteBufCodecs.stringUtf8(PayloadLimits.LARGE_JSON), SyncSelectionsPayload::json,
             SyncSelectionsPayload::new
     );
 

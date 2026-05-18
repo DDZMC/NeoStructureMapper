@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 public final class EssExporter {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
@@ -25,7 +26,11 @@ public final class EssExporter {
     }
 
     public static MainSelection importSelection(String fileName) throws IOException {
-        Path path = SelectionStorage.exportDirectory().resolve(safeFileName(fileName));
+        String safeName = safeFileName(fileName);
+        if (!safeName.toLowerCase(Locale.ROOT).endsWith(".ess")) {
+            throw new IOException("Invalid ESS file extension");
+        }
+        Path path = SelectionStorage.exportDirectory().resolve(safeName);
         String json = Files.readString(path, StandardCharsets.UTF_8);
         return DiagramDataCodec.selectionFromJson(json);
     }

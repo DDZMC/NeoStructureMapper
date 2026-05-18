@@ -2,6 +2,7 @@ package com.neostructuremapper.network;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.data.BlockAnnotation;
 import com.neostructuremapper.data.DiagramDataCodec;
 import com.neostructuremapper.data.MainSelection;
@@ -36,17 +37,27 @@ public final class ServerPayloadHandler {
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
         }
-        JsonObject json = JsonParser.parseString(payload.json()).getAsJsonObject();
-        switch (payload.action()) {
-            case "update_block" -> updateBlock(player, json);
-            case "rename_main" -> renameMain(player, json);
-            case "add_sub" -> addSubSelection(player, json);
-            case "delete_sub" -> deleteSubSelection(player, json);
-            case "rename_sub" -> renameSubSelection(player, json);
-            case "export_portable" -> exportPortable(player, json);
-            case "export_ess" -> exportEss(player, json);
-            case "import_ess" -> importEss(player, json);
-            default -> player.displayClientMessage(Component.translatable("message.neostructuremapper.unknown_action", payload.action()), true);
+        context.enqueueWork(() -> handleActionOnServer(payload, player));
+    }
+
+    private static void handleActionOnServer(DiagramActionPayload payload, ServerPlayer player) {
+        try {
+            JsonObject json = JsonParser.parseString(payload.json()).getAsJsonObject();
+            switch (payload.action()) {
+                case "update_block" -> updateBlock(player, json);
+                case "rename_main" -> renameMain(player, json);
+                case "add_sub" -> addSubSelection(player, json);
+                case "delete_sub" -> deleteSubSelection(player, json);
+                case "rename_sub" -> renameSubSelection(player, json);
+                case "export_portable" -> exportPortable(player, json);
+                case "export_ess" -> exportEss(player, json);
+                case "import_ess" -> importEss(player, json);
+                default -> player.displayClientMessage(Component.translatable("message.neostructuremapper.unknown_action", payload.action()), true);
+            }
+        } catch (RuntimeException ex) {
+            NeoStructureMapper.LOGGER.warn("Ignored invalid diagram action payload for {}", payload.action(), ex);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.invalid_action_payload"), true);
+            sendNotice(player, DiagramNoticePayload.noArgument("message.neostructuremapper.invalid_action_payload", true));
         }
     }
 
@@ -69,6 +80,9 @@ public final class ServerPayloadHandler {
         }
         BlockAnnotation annotation = BlockAnnotation.fromJson(json.getAsJsonObject("annotation"));
         MainSelection selection = source.get();
+        if (!selection.bounds.containsKey(annotation.pos) || !selection.blocks.containsKey(annotation.pos)) {
+            return;
+        }
         selection.putAnnotation(annotation);
         persistSource(player, json, selection, false);
     }
