@@ -152,6 +152,10 @@ public final class ClientSceneRenderer {
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int peeledLayers, String highlightedKey, List<BoundsOverlay> overlays, float panX, float panY) {
+        render(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, peeledLayers, highlightedKey, overlays, panX, panY, 1.0F);
+    }
+
+    public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int peeledLayers, String highlightedKey, List<BoundsOverlay> overlays, float panX, float panY, float scissorScale) {
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
         int peeledDepth = Math.max(0, Math.min(peeledLayers, maxDepth));
@@ -171,7 +175,7 @@ public final class ClientSceneRenderer {
         if (!hidden.isEmpty()) {
             groups.add(new RenderGroup(hidden, blocks, NSMConfig.LAYER_TRANSPARENCY.get().floatValue()));
         }
-        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true, panX, panY);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true, panX, panY, scissorScale);
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, BlockAlpha alphaProvider, boolean scissor, List<BoundsOverlay> overlays) {
@@ -179,10 +183,14 @@ public final class ClientSceneRenderer {
     }
 
     public static void renderLayered(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, Integer focusY, LayerAlpha alphaProvider, boolean fullOpaqueFaces, boolean scissor, List<BoundsOverlay> overlays, float panX, float panY) {
+        renderLayered(graphics, blocks, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, focusY, alphaProvider, fullOpaqueFaces, scissor, overlays, panX, panY, 1.0F);
+    }
+
+    public static void renderLayered(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, Integer focusY, LayerAlpha alphaProvider, boolean fullOpaqueFaces, boolean scissor, List<BoundsOverlay> overlays, float panX, float panY, float scissorScale) {
         YOffsetProvider yOffsets = y -> layeredOffset(bounds, y, focusY);
         Geometry geometry = layeredGeometry(bounds, areaW, areaH, zoom, focusY);
         List<RenderGroup> groups = layeredGroups(blocks, bounds, alphaProvider, fullOpaqueFaces);
-        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, splitLayeredOverlays(overlays), scissor, panX, panY, geometry, yOffsets);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, splitLayeredOverlays(overlays), scissor, panX, panY, geometry, yOffsets, scissorScale);
     }
 
     public static void renderPngNoted(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, BlockSelector notedSelector, List<BoundsOverlay> overlays) {
@@ -272,10 +280,14 @@ public final class ClientSceneRenderer {
     }
 
     private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor, float panX, float panY) {
-        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor, panX, panY, geometry(bounds, areaW, areaH, zoom), ZERO_Y_OFFSET);
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor, panX, panY, 1.0F);
     }
 
-    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor, float panX, float panY, Geometry geometry, YOffsetProvider yOffsets) {
+    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor, float panX, float panY, float scissorScale) {
+        renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor, panX, panY, geometry(bounds, areaW, areaH, zoom), ZERO_Y_OFFSET, scissorScale);
+    }
+
+    private static void renderGroups(GuiGraphics graphics, List<RenderGroup> groups, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, String highlightedKey, List<BoundsOverlay> overlays, boolean scissor, float panX, float panY, Geometry geometry, YOffsetProvider yOffsets, float scissorScale) {
         if (groups.isEmpty()) {
             return;
         }
@@ -287,7 +299,7 @@ public final class ClientSceneRenderer {
         boolean posePushed = false;
         try {
             if (scissor) {
-                graphics.enableScissor(areaX, areaY, areaX + areaW, areaY + areaH);
+                graphics.enableScissor(scaledScissor(areaX, scissorScale), scaledScissor(areaY, scissorScale), scaledScissor(areaX + areaW, scissorScale), scaledScissor(areaY + areaH, scissorScale));
                 scissorEnabled = true;
             }
             RenderSystem.enableDepthTest();
@@ -449,6 +461,10 @@ public final class ClientSceneRenderer {
     private static float scaleForLargest(float largest, int areaW, int areaH, float zoom) {
         float base = Math.min(areaW, areaH) / Math.max(2.0F, largest + 2.0F);
         return Math.max(10.0F, base * zoom);
+    }
+
+    private static int scaledScissor(int value, float scale) {
+        return Math.round(value * scale);
     }
 
     private static Geometry geometry(SelectionBounds bounds, int areaW, int areaH, float zoom) {

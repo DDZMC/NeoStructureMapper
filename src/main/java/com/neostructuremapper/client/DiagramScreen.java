@@ -32,6 +32,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public final class DiagramScreen extends Screen {
+    private static final float GUI_SCALE = 0.70710677F;
     private final boolean portable;
     private final int sourceId;
     private final int selectedSlot;
@@ -76,6 +77,8 @@ public final class DiagramScreen extends Screen {
     private Component notice;
     private boolean noticeError;
     private int noticeTicks;
+    private int layoutWidth;
+    private int layoutHeight;
 
     private int windowX;
     private int windowY;
@@ -122,12 +125,14 @@ public final class DiagramScreen extends Screen {
 
     @Override
     protected void init() {
-        windowW = Math.min(width - 36, activeBlock == null ? 940 : 1160);
-        windowH = Math.min(height - 36, 680);
+        layoutWidth = Math.max(1, Math.round(width / GUI_SCALE));
+        layoutHeight = Math.max(1, Math.round(height / GUI_SCALE));
+        windowW = Math.min(layoutWidth - 36, activeBlock == null ? 940 : 1160);
+        windowH = Math.min(layoutHeight - 36, 680);
         windowW = Math.max(640, windowW);
         windowH = Math.max(420, windowH);
-        windowX = (width - windowW) / 2;
-        windowY = (height - windowH) / 2;
+        windowX = (layoutWidth - windowW) / 2;
+        windowY = (layoutHeight - windowH) / 2;
         toolbarX = windowX + 16;
         toolbarY = windowY + 54;
         modelX = windowX + 70;
@@ -146,20 +151,28 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        drawWindow(graphics);
-        hoveredBlock = findHoveredBlock(mouseX, mouseY);
-        drawToolbar(graphics);
-        drawTopBar(graphics);
-        drawModel(graphics);
-        drawFooter(graphics);
-        if (activeBlock != null) {
-            drawSidePanel(graphics, mouseX, mouseY);
-        }
-        drawExportMenu(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
-        drawNotice(graphics);
-        if (!drawButtonTooltip(graphics, mouseX, mouseY)) {
-            drawHoverTooltip(graphics, mouseX, mouseY);
+        int uiMouseX = toUiMouse(mouseX);
+        int uiMouseY = toUiMouse(mouseY);
+        graphics.pose().pushPose();
+        graphics.pose().scale(GUI_SCALE, GUI_SCALE, 1.0F);
+        try {
+            drawWindow(graphics);
+            hoveredBlock = findHoveredBlock(uiMouseX, uiMouseY);
+            drawToolbar(graphics);
+            drawTopBar(graphics);
+            drawModel(graphics);
+            drawFooter(graphics);
+            if (activeBlock != null) {
+                drawSidePanel(graphics, uiMouseX, uiMouseY);
+            }
+            drawExportMenu(graphics);
+            super.render(graphics, uiMouseX, uiMouseY, partialTick);
+            drawNotice(graphics);
+            if (!drawButtonTooltip(graphics, uiMouseX, uiMouseY)) {
+                drawHoverTooltip(graphics, uiMouseX, uiMouseY);
+            }
+        } finally {
+            graphics.pose().popPose();
         }
     }
 
@@ -173,6 +186,8 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        mouseX = toUiMouse(mouseX);
+        mouseY = toUiMouse(mouseY);
         lastMouseX = mouseX;
         lastMouseY = mouseY;
         if (handleToolbarClick(mouseX, mouseY)) {
@@ -183,6 +198,10 @@ public final class DiagramScreen extends Screen {
             return true;
         }
         if (activeBlock != null && handleSideClick(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && hasShiftDown() && mode == Mode.SELECT && subStart != null && inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
+            subStart = null;
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
@@ -208,6 +227,10 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        mouseX = toUiMouse(mouseX);
+        mouseY = toUiMouse(mouseY);
+        dragX /= GUI_SCALE;
+        dragY /= GUI_SCALE;
         if (draggingBrushSlider) {
             updateBrushSizeFromMouse(mouseX);
             return true;
@@ -246,6 +269,8 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        mouseX = toUiMouse(mouseX);
+        mouseY = toUiMouse(mouseY);
         rotatingMainModel = false;
         panningMainModel = false;
         rotatingSubModel = false;
@@ -271,6 +296,8 @@ public final class DiagramScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        mouseX = toUiMouse(mouseX);
+        mouseY = toUiMouse(mouseY);
         if (inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
             mainZoom = Math.max(0.35F, Math.min(3.0F, mainZoom + (float) scrollY * 0.08F));
             return true;
@@ -372,6 +399,10 @@ public final class DiagramScreen extends Screen {
 
     private static String tr(String key, Object... args) {
         return Component.translatable(key, args).getString();
+    }
+
+    private static int toUiMouse(double value) {
+        return Math.round((float) (value / GUI_SCALE));
     }
 
     private int paperFill() {
@@ -574,9 +605,9 @@ public final class DiagramScreen extends Screen {
             Integer focusY = normalizedLayerFocusY(bounds);
             final Integer renderFocusY = focusY;
             float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY.get().floatValue();
-            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, null, renderFocusY, (block, layerY) -> renderFocusY == null || layerY == renderFocusY ? 1.0F : transparentAlpha, false, true, overlays, mainPanX, mainPanY);
+            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, null, renderFocusY, (block, layerY) -> renderFocusY == null || layerY == renderFocusY ? 1.0F : transparentAlpha, false, true, overlays, mainPanX, mainPanY, GUI_SCALE);
         } else {
-            ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, peeledLayers, null, overlays, mainPanX, mainPanY);
+            ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, peeledLayers, null, overlays, mainPanX, mainPanY, GUI_SCALE);
         }
     }
 
@@ -707,7 +738,7 @@ public final class DiagramScreen extends Screen {
         }
         subTagScroll = clampSubTagScroll(subTagScroll);
         int tagY = y - subTagScroll;
-        graphics.enableScissor(x - 2, y, x + viewportW + 2, y + viewportH);
+        enableUiScissor(graphics, x - 2, y, x + viewportW + 2, y + viewportH);
         try {
             for (SubSelection subSelection : tags) {
                 int rowH = subTagHeight(subSelection);
@@ -784,6 +815,10 @@ public final class DiagramScreen extends Screen {
         graphics.fill(trackX, thumbY, trackX + 5, thumbY + thumbH, 0xFF7B5A2E);
     }
 
+    private void enableUiScissor(GuiGraphics graphics, int minX, int minY, int maxX, int maxY) {
+        graphics.enableScissor(Math.round(minX * GUI_SCALE), Math.round(minY * GUI_SCALE), Math.round(maxX * GUI_SCALE), Math.round(maxY * GUI_SCALE));
+    }
+
     private boolean inExpandedSubModel(double mouseX, double mouseY) {
         int[] rect = expandedSubModelRect();
         return rect != null
@@ -819,7 +854,7 @@ public final class DiagramScreen extends Screen {
                 blocks.add(block);
             }
         }
-        ClientSceneRenderer.render(graphics, blocks, renderBounds, x + 2, y + 2, w - 4, h - 4, subZoom, subYaw, subPitch, 0, null);
+        ClientSceneRenderer.render(graphics, blocks, renderBounds, x + 2, y + 2, w - 4, h - 4, subZoom, subYaw, subPitch, 0, null, List.of(), 0.0F, 0.0F, GUI_SCALE);
     }
 
     private List<SubSelection> connectedSubSelections(MainSelection owner, SubSelection seed) {
@@ -879,8 +914,8 @@ public final class DiagramScreen extends Screen {
         int invRows = hasInventory ? 22 : 0;
         int noteRows = hasNote ? Math.max(16, font.wordWrapHeight(annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS.get(), true), tooltipW - 16)) : 0;
         int tooltipH = 12 + invRows + noteRows + (hasInventory && hasNote ? 7 : 0);
-        int x = Math.min(mouseX + 14, width - tooltipW - 8);
-        int y = Math.min(mouseY + 14, height - tooltipH - 8);
+        int x = Math.min(mouseX + 14, layoutWidth - tooltipW - 8);
+        int y = Math.min(mouseY + 14, layoutHeight - tooltipH - 8);
         graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 900.0F);
@@ -907,8 +942,23 @@ public final class DiagramScreen extends Screen {
         if (tooltip == null) {
             return false;
         }
-        graphics.renderTooltip(font, tooltip, mouseX, mouseY);
+        drawSimpleTooltip(graphics, tooltip, mouseX, mouseY);
         return true;
+    }
+
+    private void drawSimpleTooltip(GuiGraphics graphics, Component tooltip, int mouseX, int mouseY) {
+        int tooltipW = font.width(tooltip) + 12;
+        int tooltipH = font.lineHeight + 10;
+        int x = Math.min(mouseX + 12, layoutWidth - tooltipW - 8);
+        int y = Math.min(mouseY + 12, layoutHeight - tooltipH - 8);
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, 920.0F);
+        graphics.fill(x, y, x + tooltipW, y + tooltipH, 0xF8F4E3C6);
+        graphics.renderOutline(x, y, tooltipW, tooltipH, outlineColor());
+        graphics.drawString(font, tooltip, x + 6, y + 5, textColor(), false);
+        graphics.pose().popPose();
+        graphics.flush();
     }
 
     private Component buttonTooltip(double mouseX, double mouseY) {

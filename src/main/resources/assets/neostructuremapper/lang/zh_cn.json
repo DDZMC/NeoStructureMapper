@@ -16,8 +16,8 @@
   "gui.neostructuremapper.export.portable": "便携图解",
   "gui.neostructuremapper.export.ess": "ESS 文件",
   "gui.neostructuremapper.export.png": "PNG 图像",
-  "gui.neostructuremapper.footer": "左键拖拽：旋转 | 中键拖拽：平移 | 滚轮缩放 | -/= 剥离外层 | 右键方块编辑 | ESC 关闭二级菜单",
-  "gui.neostructuremapper.footer.layered": "左键拖拽：旋转 | 中键拖拽：平移 | 滚轮缩放 | -/= 聚焦 Y 层 | 右键方块编辑 | ESC 关闭二级菜单",
+  "gui.neostructuremapper.footer": "左键拖拽：旋转 | 中键拖拽：平移 | 滚轮缩放 | -/= 剥离外层 | 右键方块编辑 | Shift+右键取消预览 | ESC 关闭二级菜单",
+  "gui.neostructuremapper.footer.layered": "左键拖拽：旋转 | 中键拖拽：平移 | 滚轮缩放 | -/= 聚焦 Y 层 | 右键方块编辑 | Shift+右键取消预览 | ESC 关闭二级菜单",
   "gui.neostructuremapper.tooltip.layer_mode": "切换层级蓝图模式",
   "gui.neostructuremapper.tooltip.select": "创建子选区",
   "gui.neostructuremapper.tooltip.delete": "删除子选区",
@@ -62,5 +62,6 @@
   "message.neostructuremapper.main_created": "已创建主选区 #%s（%s 个非空气方块）",
   "message.neostructuremapper.main_deleted": "已删除准星指向的主选区",
   "message.neostructuremapper.main_start": "主选区起点：%s",
+  "message.neostructuremapper.main_cancelled": "已取消主选区预览",
   "message.neostructuremapper.portable_no_data": "该便携图解没有保存的选区数据"
 }

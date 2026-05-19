@@ -46,6 +46,11 @@ public final class SelectionWandItem extends Item {
         BlockPos clicked = context.getClickedPos();
         CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         String dimension = SelectionStorage.dimensionKey(level);
+        if (player.isShiftKeyDown() && tag.contains(START_DIM) && dimension.equals(tag.getString(START_DIM))) {
+            clearStart(stack);
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.main_cancelled"), true);
+            return InteractionResult.SUCCESS;
+        }
         if (!tag.contains(START_DIM) || !dimension.equals(tag.getString(START_DIM))) {
             setStart(stack, clicked, dimension);
             player.displayClientMessage(Component.translatable("message.neostructuremapper.main_start", clicked.toShortString()), true);
