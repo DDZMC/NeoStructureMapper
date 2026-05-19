@@ -1,8 +1,10 @@
 package com.neostructuremapper.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.data.MainSelection;
@@ -21,6 +23,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -43,6 +46,20 @@ import org.joml.Vector3f;
 
 public final class ClientSceneRenderer {
     private static final YOffsetProvider ZERO_Y_OFFSET = y -> 0.0F;
+    private static final RenderType GUI_BLOCK_TRANSLUCENT = RenderType.create(
+            "neostructuremapper_gui_block_translucent",
+            DefaultVertexFormat.BLOCK,
+            VertexFormat.Mode.QUADS,
+            786432,
+            true,
+            true,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.RENDERTYPE_TRANSLUCENT_SHADER)
+                    .setTextureState(RenderStateShard.BLOCK_SHEET)
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setLightmapState(RenderStateShard.LIGHTMAP)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .createCompositeState(true));
 
     private ClientSceneRenderer() {
     }
@@ -384,7 +401,6 @@ public final class ClientSceneRenderer {
         if (state.getRenderShape() == RenderShape.INVISIBLE) {
             return;
         }
-        RenderType transparentBlockSheet = RenderTypeHelper.getEntityRenderType(RenderType.translucent(), false);
         pose.pushPose();
         BlockPos pos = block.block.blockPos();
         pose.translate(pos.getX() - geometry.centerX, pos.getY() + yOffset - geometry.centerY, pos.getZ() - geometry.centerZ);
@@ -392,7 +408,7 @@ public final class ClientSceneRenderer {
         if (state.getRenderShape() == RenderShape.MODEL) {
             var model = dispatcher.getBlockModel(state);
             for (RenderType chunkRenderType : model.getRenderTypes(state, RandomSource.create(42L), ModelData.EMPTY)) {
-                RenderType bufferType = alpha < 0.999F ? transparentBlockSheet : RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
+                RenderType bufferType = alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
                 VertexConsumer consumer = graphics.bufferSource().getBuffer(bufferType);
                 if (alpha < 0.999F) {
                     consumer = new AlphaVertexConsumer(consumer, Math.round(alpha * 255.0F));
@@ -400,8 +416,8 @@ public final class ClientSceneRenderer {
                 dispatcher.renderBatched(state, pos, cullingView, pose, consumer, true, RandomSource.create(), ModelData.EMPTY, chunkRenderType);
             }
         } else {
-            MultiBufferSource source = alpha < 0.999F ? renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(transparentBlockSheet), Math.round(alpha * 255.0F)) : graphics.bufferSource();
-            dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, alpha < 0.999F ? transparentBlockSheet : null);
+            MultiBufferSource source = alpha < 0.999F ? renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(GUI_BLOCK_TRANSLUCENT), Math.round(alpha * 255.0F)) : graphics.bufferSource();
+            dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : null);
         }
         pose.popPose();
     }
