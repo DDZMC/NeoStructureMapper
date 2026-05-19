@@ -16,8 +16,8 @@
   "gui.neostructuremapper.export.portable": "Portable Diagram",
   "gui.neostructuremapper.export.ess": "ESS File",
   "gui.neostructuremapper.export.png": "PNG Image",
-  "gui.neostructuremapper.footer": "L-drag: rotate | M-drag: pan | Wheel: zoom | -/=: peel layers | Right-click block: edit | Shift+R-click: cancel preview | Esc: close panel",
-  "gui.neostructuremapper.footer.layered": "L-drag: rotate | M-drag: pan | Wheel: zoom | -/=: focus Y layer | Right-click block: edit | Shift+R-click: cancel preview | Esc: close panel",
+  "gui.neostructuremapper.footer": "L-drag: rotate | M-drag: pan | Wheel: zoom | -/=: peel layers | Right-click block: edit | Shift+R-click: cancel selection | Esc: close panel",
+  "gui.neostructuremapper.footer.layered": "L-drag: rotate | M-drag: pan | Wheel: zoom | -/=: focus Y layer | Right-click block: edit | Shift+R-click: cancel selection | Esc: close panel",
   "gui.neostructuremapper.tooltip.layer_mode": "Toggle layered blueprint mode",
   "gui.neostructuremapper.tooltip.select": "Create sub-selection",
   "gui.neostructuremapper.tooltip.delete": "Delete sub-selection",
@@ -62,6 +62,6 @@
   "message.neostructuremapper.main_created": "Created main selection #%s (%s non-air blocks)",
   "message.neostructuremapper.main_deleted": "Deleted the main selection under the crosshair",
   "message.neostructuremapper.main_start": "Main selection start: %s",
-  "message.neostructuremapper.main_cancelled": "Cancelled main selection preview",
+  "message.neostructuremapper.main_cancelled": "Cancelled main selection",
   "message.neostructuremapper.portable_no_data": "This Portable Diagram has no saved selection data"
 }
