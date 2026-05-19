@@ -384,6 +384,7 @@ public final class ClientSceneRenderer {
         if (state.getRenderShape() == RenderShape.INVISIBLE) {
             return;
         }
+        RenderType transparentBlockSheet = RenderTypeHelper.getEntityRenderType(RenderType.translucent(), false);
         pose.pushPose();
         BlockPos pos = block.block.blockPos();
         pose.translate(pos.getX() - geometry.centerX, pos.getY() + yOffset - geometry.centerY, pos.getZ() - geometry.centerZ);
@@ -391,7 +392,7 @@ public final class ClientSceneRenderer {
         if (state.getRenderShape() == RenderShape.MODEL) {
             var model = dispatcher.getBlockModel(state);
             for (RenderType chunkRenderType : model.getRenderTypes(state, RandomSource.create(42L), ModelData.EMPTY)) {
-                RenderType bufferType = alpha < 0.999F ? RenderType.translucent() : RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
+                RenderType bufferType = alpha < 0.999F ? transparentBlockSheet : RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
                 VertexConsumer consumer = graphics.bufferSource().getBuffer(bufferType);
                 if (alpha < 0.999F) {
                     consumer = new AlphaVertexConsumer(consumer, Math.round(alpha * 255.0F));
@@ -399,8 +400,8 @@ public final class ClientSceneRenderer {
                 dispatcher.renderBatched(state, pos, cullingView, pose, consumer, true, RandomSource.create(), ModelData.EMPTY, chunkRenderType);
             }
         } else {
-            MultiBufferSource source = alpha < 0.999F ? renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(RenderType.translucent()), Math.round(alpha * 255.0F)) : graphics.bufferSource();
-            dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, alpha < 0.999F ? RenderType.translucent() : null);
+            MultiBufferSource source = alpha < 0.999F ? renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(transparentBlockSheet), Math.round(alpha * 255.0F)) : graphics.bufferSource();
+            dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, alpha < 0.999F ? transparentBlockSheet : null);
         }
         pose.popPose();
     }
