@@ -64,6 +64,7 @@ public final class MainSelection {
 
     public JsonObject toJson() {
         JsonObject json = new JsonObject();
+        json.addProperty("dataVersion", DiagramDataCodec.CURRENT_DATA_VERSION);
         json.addProperty("id", id);
         json.addProperty("name", name);
         json.addProperty("dimension", dimension);

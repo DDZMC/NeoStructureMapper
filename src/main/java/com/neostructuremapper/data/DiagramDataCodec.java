@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
 public final class DiagramDataCodec {
+    public static final int CURRENT_DATA_VERSION = 1;
     public static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final String DATA_KEY = "NeoStructureMapperDiagram";
 

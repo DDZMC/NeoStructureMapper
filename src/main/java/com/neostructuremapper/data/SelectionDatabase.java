@@ -57,6 +57,7 @@ public final class SelectionDatabase {
 
     public JsonObject toJson() {
         JsonObject json = new JsonObject();
+        json.addProperty("dataVersion", DiagramDataCodec.CURRENT_DATA_VERSION);
         json.addProperty("nextMainId", nextMainId);
         JsonArray array = new JsonArray();
         for (MainSelection selection : selections.values()) {

@@ -4,10 +4,12 @@ import com.google.gson.JsonParser;
 import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -188,11 +190,22 @@ public final class SelectionStorage {
 
     private static void save(ServerLevel level) {
         Path path = pathFor(level);
+        Path temp = path.resolveSibling(path.getFileName() + ".tmp");
         try {
             Files.createDirectories(path.getParent());
-            Files.writeString(path, DiagramDataCodec.databaseToJson(database(level)), StandardCharsets.UTF_8);
+            Files.writeString(temp, DiagramDataCodec.databaseToJson(database(level)), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            try {
+                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException ex) {
             NeoStructureMapper.LOGGER.error("Failed to save selection database {}", path, ex);
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException cleanupError) {
+                NeoStructureMapper.LOGGER.warn("Failed to remove incomplete selection database temp file {}", temp, cleanupError);
+            }
         }
     }
 

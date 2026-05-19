@@ -52,6 +52,7 @@ public final class ServerPayloadHandler {
                 case "export_portable" -> exportPortable(player, json);
                 case "export_ess" -> exportEss(player, json);
                 case "import_ess" -> importEss(player, json);
+                case "refresh_import" -> PacketDistributor.sendToPlayer(player, OpenImportPayload.fromFiles());
                 default -> player.displayClientMessage(Component.translatable("message.neostructuremapper.unknown_action", payload.action()), true);
             }
         } catch (RuntimeException ex) {

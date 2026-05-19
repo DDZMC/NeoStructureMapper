@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.data.BlockAnnotation;
+import com.neostructuremapper.data.GraffitiStroke;
 import com.neostructuremapper.data.InventoryEntry;
 import com.neostructuremapper.data.MainSelection;
 import com.neostructuremapper.data.SelectionBounds;
@@ -30,6 +31,7 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.ClientHooks;
@@ -51,10 +53,12 @@ public final class ClientPngExporter {
         float exportYaw = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_YAW : yaw;
         float exportPitch = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_PITCH : pitch;
         int modelWidth = Math.max(720, (bounds.sizeX() + bounds.sizeZ()) * 42 + 260);
-        int modelHeight = Math.max(520, bounds.sizeY() * 58 + (bounds.sizeX() + bounds.sizeZ()) * 22 + 220);
+        int modelAreaHeight = Math.max(396, bounds.sizeY() * 58 + (bounds.sizeX() + bounds.sizeZ()) * 22 + 96);
         int calloutWidth = annotationBoxes.isEmpty() ? 80 : 430;
+        int infoHeight = exportInfoHeight(selection);
+        int modelY = infoHeight + 48;
         int width = modelWidth + calloutWidth;
-        int height = Math.max(modelHeight + 120, 190 + annotationBoxes.size() * 112);
+        int height = Math.max(modelY + modelAreaHeight + 44, 130 + estimateCalloutsHeight(minecraft, annotationBoxes) + 34);
 
         Path directory = SelectionStorage.exportDirectory();
         Files.createDirectories(directory);
@@ -85,9 +89,8 @@ public final class ClientPngExporter {
             GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
             drawBlueprintBackground(graphics, width, height, layerMode);
             int modelX = 40;
-            int modelY = 116;
             int modelW = modelWidth - 80;
-            int modelH = modelHeight - 124;
+            int modelH = modelAreaHeight;
             drawExportInfo(graphics, selection, modelX, 24, layerMode);
             drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers, layerMode);
             drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch, layerMode);
@@ -158,7 +161,7 @@ public final class ClientPngExporter {
 
     private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y, boolean layerMode) {
         Minecraft minecraft = Minecraft.getInstance();
-        int height = 94 + selection.subSelections.size() * 18;
+        int height = exportInfoHeight(selection);
         graphics.fill(x, y, x + 440, y + height, 0xEEF6E8C4);
         graphics.renderOutline(x, y, 440, height, 0xFF7B5A2E);
         graphics.drawString(minecraft.font, tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id), x + 16, y + 14, 0xFF4C3218, false);
@@ -170,10 +173,15 @@ public final class ClientPngExporter {
         graphics.drawString(minecraft.font, tr("png.neostructuremapper.export_mode", exportModeName(layerMode)), x + 16, lineY, 0xFF4C3218, false);
         lineY += 18;
         graphics.drawString(minecraft.font, tr("png.neostructuremapper.export_time", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))), x + 16, lineY, 0xFF4C3218, false);
-        lineY += 18;
+        lineY += 22;
         if (minecraft.player != null) {
-            graphics.drawString(minecraft.font, tr("png.neostructuremapper.exporter", minecraft.player.getGameProfile().getName()), x + 16, lineY, 0xFF4C3218, false);
+            PlayerFaceRenderer.draw(graphics, minecraft.player.getSkin().texture(), x + 16, lineY, 32);
+            graphics.drawString(minecraft.font, tr("png.neostructuremapper.exporter", minecraft.player.getGameProfile().getName()), x + 56, lineY + 11, 0xFF4C3218, false);
         }
+    }
+
+    private static int exportInfoHeight(MainSelection selection) {
+        return 122 + selection.subSelections.size() * 18;
     }
 
     private static String exportModeName(boolean layerMode) {
@@ -198,9 +206,9 @@ public final class ClientPngExporter {
         int y = 130;
         for (AnnotationBox box : boxes) {
             BlockAnnotation annotation = box.owner.annotations.get(box.posKey);
-            int noteHeight = annotation == null || annotation.richText.isBlank() ? 0 : minecraft.font.wordWrapHeight(annotation.richText.asComponent(Integer.MAX_VALUE, false), 310);
+            int noteAreaHeight = noteAreaHeight(minecraft, annotation);
             int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMConfig.PNG_CONTENT_ITEMS.get()) + 7) / 8) * 22;
-            int boxHeight = Math.max(82, 34 + noteHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
+            int boxHeight = Math.max(82, 34 + noteAreaHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
             ClientSceneRenderer.ProjectedBlock point = projected.get(box.posKey);
             if (point != null) {
                 drawLine(graphics, point.x(), point.y(), boxX, y + 18, 0xFF6B4A24);
@@ -215,10 +223,76 @@ public final class ClientPngExporter {
                 graphics.hLine(boxX + 30, boxX + 340, textY, 0xFF9B7540);
                 textY += 8;
             }
-            if (annotation != null && !annotation.richText.isBlank()) {
-                graphics.drawWordWrap(minecraft.font, annotation.richText.asComponent(Integer.MAX_VALUE, false), boxX + 30, textY, 310, 0xFF2F2213);
+            if (annotation != null && noteAreaHeight > 0) {
+                graphics.fill(boxX + 30, textY, boxX + 340, textY + noteAreaHeight, 0x22FFFFFF);
+                if (!annotation.richText.isBlank()) {
+                    graphics.drawWordWrap(minecraft.font, annotation.richText.asComponent(Integer.MAX_VALUE, false), boxX + 30, textY, 310, 0xFF2F2213);
+                }
+                drawGraffiti(graphics, annotation.graffiti, boxX + 30, textY, 310, noteAreaHeight);
             }
             y += boxHeight + 18;
+        }
+    }
+
+    private static int estimateCalloutsHeight(Minecraft minecraft, List<AnnotationBox> boxes) {
+        int height = 0;
+        for (AnnotationBox box : boxes) {
+            height += annotationBoxHeight(minecraft, box) + 18;
+        }
+        return Math.max(0, height - 18);
+    }
+
+    private static int annotationBoxHeight(Minecraft minecraft, AnnotationBox box) {
+        BlockAnnotation annotation = box.owner.annotations.get(box.posKey);
+        int noteAreaHeight = noteAreaHeight(minecraft, annotation);
+        int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMConfig.PNG_CONTENT_ITEMS.get()) + 7) / 8) * 22;
+        return Math.max(82, 34 + noteAreaHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
+    }
+
+    private static int noteAreaHeight(Minecraft minecraft, BlockAnnotation annotation) {
+        if (annotation == null) {
+            return 0;
+        }
+        int textHeight = annotation.richText.isBlank() ? 0 : minecraft.font.wordWrapHeight(annotation.richText.asComponent(Integer.MAX_VALUE, false), 310);
+        int graffitiHeight = annotation.graffiti.isEmpty() ? 0 : 112;
+        return Math.max(textHeight, graffitiHeight);
+    }
+
+    private static void drawGraffiti(GuiGraphics graphics, List<GraffitiStroke> strokes, int x, int y, int w, int h) {
+        for (GraffitiStroke stroke : strokes) {
+            GraffitiStroke.Point previous = null;
+            int size = Math.max(1, Math.round(stroke.size));
+            for (GraffitiStroke.Point point : stroke.points) {
+                int px = x + Math.round(point.x() * w);
+                int py = y + Math.round(point.y() * h);
+                if (previous == null) {
+                    drawDot(graphics, px, py, size, stroke.color);
+                } else {
+                    int ax = x + Math.round(previous.x() * w);
+                    int ay = y + Math.round(previous.y() * h);
+                    drawThickLine(graphics, ax, ay, px, py, size, stroke.color);
+                }
+                previous = point;
+            }
+        }
+    }
+
+    private static void drawDot(GuiGraphics graphics, int x, int y, int size, int color) {
+        int radius = Math.max(1, size / 2);
+        graphics.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, color);
+    }
+
+    private static void drawThickLine(GuiGraphics graphics, int ax, int ay, int bx, int by, int size, int color) {
+        int steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+        if (steps == 0) {
+            drawDot(graphics, ax, ay, size, color);
+            return;
+        }
+        for (int i = 0; i <= steps; i++) {
+            float t = i / (float) steps;
+            int x = Math.round(ax + (bx - ax) * t);
+            int y = Math.round(ay + (by - ay) * t);
+            drawDot(graphics, x, y, size, color);
         }
     }
 

@@ -41,6 +41,12 @@ public final class StructureDiagramItem extends Item {
             }
             return InteractionResult.FAIL;
         }
+        if (!level.getBlockState(context.getClickedPos()).isFaceSturdy(level, context.getClickedPos(), context.getClickedFace())) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable("message.neostructuremapper.structure_diagram_place_support"), true);
+            }
+            return InteractionResult.FAIL;
+        }
         if (!level.isClientSide) {
             Direction attachedFace = context.getClickedFace();
             level.setBlockAndUpdate(placePos, ModBlocks.STRUCTURE_DIAGRAM_BLOCK.get().defaultBlockState().setValue(StructureDiagramBlock.FACING, attachedFace));

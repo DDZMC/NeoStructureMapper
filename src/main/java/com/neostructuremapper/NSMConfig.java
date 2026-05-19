@@ -35,7 +35,6 @@ public final class NSMConfig {
 
     public enum PngMode {
         OPAQUE,
-        SOLID,
         NOTED,
         ONION
     }
