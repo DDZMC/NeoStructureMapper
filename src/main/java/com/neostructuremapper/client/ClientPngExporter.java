@@ -32,6 +32,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.ClientHooks;
@@ -124,19 +125,19 @@ public final class ClientPngExporter {
     }
 
     private static void drawBlueprintBackground(GuiGraphics graphics, int width, int height, boolean layerMode) {
-        graphics.fill(0, 0, width, height, layerMode ? 0xFFDCEEFF : 0xFFEADDBF);
+        guiFill(graphics, 0, 0, width, height, layerMode ? 0xFFDCEEFF : 0xFFEADDBF);
         int gridColor = layerMode ? 0x33588FB2 : 0x22A98755;
         for (int x = 0; x < width; x += 24) {
-            graphics.vLine(x, 0, height, gridColor);
+            guiVLine(graphics, x, 0, height, gridColor);
         }
         for (int y = 0; y < height; y += 24) {
-            graphics.hLine(0, width, y, gridColor);
+            guiHLine(graphics, 0, width, y, gridColor);
         }
     }
 
     private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int peeledLayers, boolean layerMode) {
-        graphics.fill(x, y, x + w, y + h, layerMode ? 0xDDEAF6FF : 0xDDF9EED3);
-        graphics.renderOutline(x, y, w, h, layerMode ? 0xFF3D6F99 : 0xFF7B5A2E);
+        guiFill(graphics, x, y, x + w, y + h, layerMode ? 0xDDEAF6FF : 0xDDF9EED3);
+        guiOutline(graphics, x, y, w, h, layerMode ? 0xFF3D6F99 : 0xFF7B5A2E);
         NSMConfig.PngMode mode = NSMConfig.PNG_MODE.get();
         List<ClientSceneRenderer.BoundsOverlay> overlays = boundsOverlays(selection);
         if (layerMode) {
@@ -171,8 +172,8 @@ public final class ClientPngExporter {
     private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y, boolean layerMode) {
         Minecraft minecraft = Minecraft.getInstance();
         int height = exportInfoHeight(selection);
-        graphics.fill(x, y, x + INFO_WIDTH, y + height, 0xEEF6E8C4);
-        graphics.renderOutline(x, y, INFO_WIDTH, height, 0xFF7B5A2E);
+        guiFill(graphics, x, y, x + INFO_WIDTH, y + height, 0xEEF6E8C4);
+        guiOutline(graphics, x, y, INFO_WIDTH, height, 0xFF7B5A2E);
         drawScaledString(graphics, tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id), x + INFO_MARGIN, y + 18, 0xFF4C3218);
         int lineY = y + 18 + TEXT_LINE_STEP;
         for (SubSelection subSelection : selection.subSelections) {
@@ -207,6 +208,25 @@ public final class ClientPngExporter {
 
     private static String tr(String key, Object... args) {
         return Component.translatable(key, args).getString();
+    }
+
+    private static void guiFill(GuiGraphics graphics, int x1, int y1, int x2, int y2, int color) {
+        graphics.fill(RenderType.guiOverlay(), x1, y1, x2, y2, color);
+    }
+
+    private static void guiHLine(GuiGraphics graphics, int x1, int x2, int y, int color) {
+        graphics.hLine(RenderType.guiOverlay(), x1, x2, y, color);
+    }
+
+    private static void guiVLine(GuiGraphics graphics, int x, int y1, int y2, int color) {
+        graphics.vLine(RenderType.guiOverlay(), x, y1, y2, color);
+    }
+
+    private static void guiOutline(GuiGraphics graphics, int x, int y, int w, int h, int color) {
+        guiFill(graphics, x, y, x + w, y + 1, color);
+        guiFill(graphics, x, y + h - 1, x + w, y + h, color);
+        guiFill(graphics, x, y + 1, x + 1, y + h - 1, color);
+        guiFill(graphics, x + w - 1, y + 1, x + w, y + h - 1, color);
     }
 
     private static void drawScaledString(GuiGraphics graphics, String text, int x, int y, int color) {
@@ -263,19 +283,19 @@ public final class ClientPngExporter {
             ClientSceneRenderer.ProjectedBlock point = projected.get(box.posKey);
             if (point != null) {
                 drawLine(graphics, point.x(), point.y(), boxX, y + 18, 0xFF6B4A24);
-                graphics.hLine(boxX, boxLeft, y + 18, 0xFF6B4A24);
+                guiHLine(graphics, boxX, boxLeft, y + 18, 0xFF6B4A24);
             }
-            graphics.fill(boxLeft, y, boxLeft + CALLOUT_BOX_WIDTH, y + boxHeight, 0xEEF8EDCF);
-            graphics.renderOutline(boxLeft, y, CALLOUT_BOX_WIDTH, boxHeight, 0xFF7B5A2E);
+            guiFill(graphics, boxLeft, y, boxLeft + CALLOUT_BOX_WIDTH, y + boxHeight, 0xEEF8EDCF);
+            guiOutline(graphics, boxLeft, y, CALLOUT_BOX_WIDTH, boxHeight, 0xFF7B5A2E);
             int textY = y + 12;
             if (!box.inventory.isEmpty()) {
                 drawInventoryIcons(graphics, box.inventory, textLeft, textY, NSMConfig.PNG_CONTENT_ITEMS.get());
                 textY += inventoryRows + 2;
-                graphics.hLine(textLeft, textLeft + CALLOUT_TEXT_WIDTH, textY, 0xFF9B7540);
+                guiHLine(graphics, textLeft, textLeft + CALLOUT_TEXT_WIDTH, textY, 0xFF9B7540);
                 textY += 8;
             }
             if (annotation != null && noteAreaHeight > 0) {
-                graphics.fill(textLeft, textY, textLeft + CALLOUT_TEXT_WIDTH, textY + noteAreaHeight, 0x22FFFFFF);
+                guiFill(graphics, textLeft, textY, textLeft + CALLOUT_TEXT_WIDTH, textY + noteAreaHeight, 0x22FFFFFF);
                 if (!annotation.richText.isBlank()) {
                     drawScaledWordWrap(graphics, annotation.richText.asComponent(Integer.MAX_VALUE, false), textLeft, textY, CALLOUT_TEXT_WIDTH, 0xFF2F2213);
                 }
@@ -330,7 +350,7 @@ public final class ClientPngExporter {
 
     private static void drawDot(GuiGraphics graphics, int x, int y, int size, int color) {
         int radius = Math.max(1, size / 2);
-        graphics.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, color);
+        guiFill(graphics, x - radius, y - radius, x + radius + 1, y + radius + 1, color);
     }
 
     private static void drawThickLine(GuiGraphics graphics, int ax, int ay, int bx, int by, int size, int color) {
@@ -369,14 +389,14 @@ public final class ClientPngExporter {
     private static void drawLine(GuiGraphics graphics, int ax, int ay, int bx, int by, int color) {
         int steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
         if (steps == 0) {
-            graphics.fill(ax, ay, ax + 1, ay + 1, color);
+            guiFill(graphics, ax, ay, ax + 1, ay + 1, color);
             return;
         }
         for (int i = 0; i <= steps; i++) {
             float t = i / (float) steps;
             int x = Math.round(ax + (bx - ax) * t);
             int y = Math.round(ay + (by - ay) * t);
-            graphics.fill(x, y, x + 2, y + 2, color);
+            guiFill(graphics, x, y, x + 2, y + 2, color);
         }
     }
 

@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -39,7 +38,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.RenderTypeHelper;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
@@ -60,6 +58,19 @@ public final class ClientSceneRenderer {
                     .setLightmapState(RenderStateShard.LIGHTMAP)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                     .createCompositeState(true));
+    private static final RenderType GUI_OVERLAY_QUADS = RenderType.create(
+            "neostructuremapper_gui_overlay_quads",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS,
+            4096,
+            false,
+            true,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setCullState(RenderStateShard.NO_CULL)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .createCompositeState(false));
 
     private ClientSceneRenderer() {
     }
@@ -374,26 +385,61 @@ public final class ClientSceneRenderer {
         if (overlays.isEmpty()) {
             return;
         }
-        VertexConsumer consumer = graphics.bufferSource().getBuffer(RenderType.lines());
+        VertexConsumer consumer = graphics.bufferSource().getBuffer(GUI_OVERLAY_QUADS);
+        PoseStack.Pose poseEntry = pose.last();
+        float edgeHalfWidth = Math.max(0.012F, 1.8F / geometry.scale);
         for (BoundsOverlay overlay : overlays) {
-            int color = overlay.argb;
-            float r = ((color >> 16) & 255) / 255.0F;
-            float g = ((color >> 8) & 255) / 255.0F;
-            float b = (color & 255) / 255.0F;
-            float a = ((color >>> 24) & 255) / 255.0F;
+            int color = colorWithMinimumAlpha(overlay.argb, 224);
             SelectionBounds boxBounds = overlay.bounds;
-            double epsilon = 0.004D;
+            float epsilon = 0.004F;
             float minYOffset = yOffsets.offsetY(boxBounds.minY());
             float maxYOffset = yOffsets.offsetY(boxBounds.maxY());
-            AABB box = new AABB(
-                    boxBounds.minX() - geometry.centerX - epsilon,
-                    boxBounds.minY() + minYOffset - geometry.centerY - epsilon,
-                    boxBounds.minZ() - geometry.centerZ - epsilon,
-                    boxBounds.maxX() + 1.0D - geometry.centerX + epsilon,
-                    boxBounds.maxY() + 1.0D + maxYOffset - geometry.centerY + epsilon,
-                    boxBounds.maxZ() + 1.0D - geometry.centerZ + epsilon);
-            LevelRenderer.renderLineBox(pose, consumer, box, r, g, b, Math.max(a, 0.88F));
+            float minX = boxBounds.minX() - geometry.centerX - epsilon;
+            float minY = boxBounds.minY() + minYOffset - geometry.centerY - epsilon;
+            float minZ = boxBounds.minZ() - geometry.centerZ - epsilon;
+            float maxX = boxBounds.maxX() + 1.0F - geometry.centerX + epsilon;
+            float maxY = boxBounds.maxY() + 1.0F + maxYOffset - geometry.centerY + epsilon;
+            float maxZ = boxBounds.maxZ() + 1.0F - geometry.centerZ + epsilon;
+            renderBoxEdges(consumer, poseEntry, minX, minY, minZ, maxX, maxY, maxZ, edgeHalfWidth, color);
         }
+    }
+
+    private static int colorWithMinimumAlpha(int argb, int minimumAlpha) {
+        int alpha = Math.max((argb >>> 24) & 255, minimumAlpha);
+        return (alpha << 24) | (argb & 0x00FFFFFF);
+    }
+
+    private static void renderBoxEdges(VertexConsumer consumer, PoseStack.Pose pose, float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float halfWidth, int color) {
+        renderCuboid(consumer, pose, minX, minY - halfWidth, minZ - halfWidth, maxX, minY + halfWidth, minZ + halfWidth, color);
+        renderCuboid(consumer, pose, minX, minY - halfWidth, maxZ - halfWidth, maxX, minY + halfWidth, maxZ + halfWidth, color);
+        renderCuboid(consumer, pose, minX, maxY - halfWidth, minZ - halfWidth, maxX, maxY + halfWidth, minZ + halfWidth, color);
+        renderCuboid(consumer, pose, minX, maxY - halfWidth, maxZ - halfWidth, maxX, maxY + halfWidth, maxZ + halfWidth, color);
+
+        renderCuboid(consumer, pose, minX - halfWidth, minY, minZ - halfWidth, minX + halfWidth, maxY, minZ + halfWidth, color);
+        renderCuboid(consumer, pose, minX - halfWidth, minY, maxZ - halfWidth, minX + halfWidth, maxY, maxZ + halfWidth, color);
+        renderCuboid(consumer, pose, maxX - halfWidth, minY, minZ - halfWidth, maxX + halfWidth, maxY, minZ + halfWidth, color);
+        renderCuboid(consumer, pose, maxX - halfWidth, minY, maxZ - halfWidth, maxX + halfWidth, maxY, maxZ + halfWidth, color);
+
+        renderCuboid(consumer, pose, minX - halfWidth, minY - halfWidth, minZ, minX + halfWidth, minY + halfWidth, maxZ, color);
+        renderCuboid(consumer, pose, minX - halfWidth, maxY - halfWidth, minZ, minX + halfWidth, maxY + halfWidth, maxZ, color);
+        renderCuboid(consumer, pose, maxX - halfWidth, minY - halfWidth, minZ, maxX + halfWidth, minY + halfWidth, maxZ, color);
+        renderCuboid(consumer, pose, maxX - halfWidth, maxY - halfWidth, minZ, maxX + halfWidth, maxY + halfWidth, maxZ, color);
+    }
+
+    private static void renderCuboid(VertexConsumer consumer, PoseStack.Pose pose, float minX, float minY, float minZ, float maxX, float maxY, float maxZ, int color) {
+        addQuad(consumer, pose, minX, minY, minZ, maxX, minY, minZ, maxX, maxY, minZ, minX, maxY, minZ, color);
+        addQuad(consumer, pose, minX, minY, maxZ, minX, maxY, maxZ, maxX, maxY, maxZ, maxX, minY, maxZ, color);
+        addQuad(consumer, pose, minX, minY, minZ, minX, maxY, minZ, minX, maxY, maxZ, minX, minY, maxZ, color);
+        addQuad(consumer, pose, maxX, minY, minZ, maxX, minY, maxZ, maxX, maxY, maxZ, maxX, maxY, minZ, color);
+        addQuad(consumer, pose, minX, minY, minZ, minX, minY, maxZ, maxX, minY, maxZ, maxX, minY, minZ, color);
+        addQuad(consumer, pose, minX, maxY, minZ, maxX, maxY, minZ, maxX, maxY, maxZ, minX, maxY, maxZ, color);
+    }
+
+    private static void addQuad(VertexConsumer consumer, PoseStack.Pose pose, float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, float dx, float dy, float dz, int color) {
+        consumer.addVertex(pose, ax, ay, az).setColor(color);
+        consumer.addVertex(pose, bx, by, bz).setColor(color);
+        consumer.addVertex(pose, cx, cy, cz).setColor(color);
+        consumer.addVertex(pose, dx, dy, dz).setColor(color);
     }
 
     private static void renderBlock(GuiGraphics graphics, Minecraft minecraft, PoseStack pose, CullingBlockView cullingView, Geometry geometry, String highlightedKey, SceneBlock block, float alpha, float yOffset) {
