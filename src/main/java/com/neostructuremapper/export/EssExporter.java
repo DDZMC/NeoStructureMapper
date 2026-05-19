@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -20,8 +21,17 @@ public final class EssExporter {
     public static Path export(MainSelection selection) throws IOException {
         Path directory = SelectionStorage.exportDirectory();
         Files.createDirectories(directory);
-        Path path = directory.resolve(baseName(selection) + "-" + LocalDateTime.now().format(FILE_TIME) + ".ess");
-        Files.writeString(path, DiagramDataCodec.toJson(selection), StandardCharsets.UTF_8);
+        Path path = uniquePath(directory, baseName(selection), ".ess");
+        Files.writeString(path, DiagramDataCodec.toJson(selection), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+        return path;
+    }
+
+    public static Path uniquePath(Path directory, String baseName, String extension) throws IOException {
+        String timestamp = LocalDateTime.now().format(FILE_TIME);
+        Path path = directory.resolve(baseName + "-" + timestamp + extension);
+        for (int index = 1; Files.exists(path); index++) {
+            path = directory.resolve(baseName + "-" + timestamp + "-" + index + extension);
+        }
         return path;
     }
 

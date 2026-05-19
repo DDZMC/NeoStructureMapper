@@ -99,7 +99,9 @@ public final class MainSelection {
         }
         if (json.has("subSelections") && json.get("subSelections").isJsonArray()) {
             for (var element : json.getAsJsonArray("subSelections")) {
-                selection.subSelections.add(SubSelection.fromJson(element.getAsJsonObject()));
+                SubSelection subSelection = SubSelection.fromJson(element.getAsJsonObject());
+                selection.subSelections.add(subSelection);
+                selection.nextSubId = Math.max(selection.nextSubId, subSelection.id + 1);
             }
         }
         if (json.has("annotations") && json.get("annotations").isJsonArray()) {

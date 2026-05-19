@@ -13,9 +13,11 @@ import com.neostructuremapper.data.SavedBlock;
 import com.neostructuremapper.data.SelectionAlgorithms;
 import com.neostructuremapper.data.SelectionBounds;
 import com.neostructuremapper.data.SelectionDatabase;
+import com.neostructuremapper.data.SelectionStorage;
 import com.neostructuremapper.data.SubSelection;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -115,6 +117,20 @@ public final class DiagramScreen extends Screen {
     public void refreshData(MainSelection selection, String contextJson) {
         this.selection = selection;
         this.contextDatabase = contextJson == null || contextJson.isBlank() ? new SelectionDatabase() : DiagramDataCodec.databaseFromJson(contextJson);
+        boolean needsLayout = false;
+        if (activeBlock != null && sceneBlockFor(activeBlock) == null) {
+            activeBlock = null;
+            expandedSubId = null;
+            renamingSub = null;
+            subTagScroll = 0;
+            needsLayout = true;
+        }
+        if (subStart != null && !currentSceneBounds().contains(subStart)) {
+            subStart = null;
+        }
+        if (needsLayout) {
+            init();
+        }
     }
 
     public void showNotice(Component message, boolean error) {
@@ -1641,7 +1657,12 @@ public final class DiagramScreen extends Screen {
 
     public void openExportFolder(String pathText) {
         try {
-            Path directory = Path.of(pathText).toAbsolutePath().normalize().getParent();
+            Path exportDirectory = SelectionStorage.exportDirectory().toAbsolutePath().normalize();
+            Path path = Path.of(pathText).toAbsolutePath().normalize();
+            if (!path.startsWith(exportDirectory)) {
+                return;
+            }
+            Path directory = Files.isDirectory(path) ? path : path.getParent();
             if (directory != null) {
                 Util.getPlatform().openPath(directory);
             }

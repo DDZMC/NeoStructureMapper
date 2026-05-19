@@ -37,7 +37,6 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
 public final class ClientPngExporter {
-    private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
     private static final float FIXED_ISOMETRIC_YAW = 45.0F;
     private static final float FIXED_ISOMETRIC_PITCH = 35.264F;
 
@@ -59,7 +58,7 @@ public final class ClientPngExporter {
 
         Path directory = SelectionStorage.exportDirectory();
         Files.createDirectories(directory);
-        Path path = directory.resolve(EssExporter.baseName(selection) + "-" + LocalDateTime.now().format(FILE_TIME) + ".png");
+        Path path = EssExporter.uniquePath(directory, EssExporter.baseName(selection), ".png");
 
         RenderTarget mainTarget = minecraft.getMainRenderTarget();
         TextureTarget target = new TextureTarget(width, height, true, Minecraft.ON_OSX);

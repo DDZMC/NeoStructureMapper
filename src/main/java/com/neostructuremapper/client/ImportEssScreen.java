@@ -69,12 +69,16 @@ public final class ImportEssScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) {
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
         int panelX = width / 2 - 180;
         int panelY = 36;
         int panelW = 360;
+        int panelH = height - 72;
         int y = panelY + 58 - scroll;
         for (String file : files) {
-            if (mouseX >= panelX + 12 && mouseX < panelX + panelW - 12 && mouseY >= y && mouseY < y + 22) {
+            if (y > panelY + 48 && y < panelY + panelH - 24 && mouseX >= panelX + 12 && mouseX < panelX + panelW - 12 && mouseY >= y && mouseY < y + 22) {
                 JsonObject json = new JsonObject();
                 json.addProperty("file", file);
                 PacketDistributor.sendToServer(new DiagramActionPayload("import_ess", DiagramDataCodec.GSON.toJson(json)));

@@ -7,6 +7,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -23,6 +26,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class SelectionStorage {
+    private static final DateTimeFormatter BACKUP_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
     private static final Map<String, SelectionDatabase> DATABASES = new HashMap<>();
 
     private SelectionStorage() {
@@ -164,7 +168,21 @@ public final class SelectionStorage {
             return DiagramDataCodec.databaseFromJson(json);
         } catch (RuntimeException | IOException ex) {
             NeoStructureMapper.LOGGER.error("Failed to load selection database {}", path, ex);
+            quarantineCorruptFile(path);
             return new SelectionDatabase();
+        }
+    }
+
+    private static void quarantineCorruptFile(Path path) {
+        try {
+            if (!Files.exists(path)) {
+                return;
+            }
+            Path backup = path.resolveSibling(path.getFileName() + ".corrupt-" + LocalDateTime.now().format(BACKUP_TIME));
+            Files.move(path, backup, StandardCopyOption.REPLACE_EXISTING);
+            NeoStructureMapper.LOGGER.warn("Moved unreadable selection database to {}", backup);
+        } catch (IOException backupError) {
+            NeoStructureMapper.LOGGER.error("Failed to preserve unreadable selection database {}", path, backupError);
         }
     }
 
