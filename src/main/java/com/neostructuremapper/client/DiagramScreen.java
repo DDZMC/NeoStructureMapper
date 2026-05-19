@@ -625,9 +625,11 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawFooter(GuiGraphics graphics) {
-        String keys = tr(layerMode ? "gui.neostructuremapper.footer.layered" : "gui.neostructuremapper.footer");
-        graphics.fill(modelX, windowY + windowH - 40, modelX + modelW, windowY + windowH - 18, layerMode ? 0xDDE7F4FF : 0xDDF4E3C6);
-        graphics.drawString(font, keys, modelX + 8, windowY + windowH - 33, textColor(), false);
+        String line1 = tr(layerMode ? "gui.neostructuremapper.footer.layered" : "gui.neostructuremapper.footer");
+        String line2 = tr(layerMode ? "gui.neostructuremapper.footer.layered.more" : "gui.neostructuremapper.footer.more");
+        graphics.fill(modelX, windowY + windowH - 52, modelX + modelW, windowY + windowH - 18, layerMode ? 0xDDE7F4FF : 0xDDF4E3C6);
+        graphics.drawString(font, line1, modelX + 8, windowY + windowH - 47, textColor(), false);
+        graphics.drawString(font, line2, modelX + 8, windowY + windowH - 34, textColor(), false);
     }
 
     private void drawNotice(GuiGraphics graphics) {
@@ -687,20 +689,21 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawColorAndBrushBar(GuiGraphics graphics) {
-        int x = noteX + noteW + 18;
-        int y = noteY;
         for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
-            graphics.fill(x, y + i * 14, x + 12, y + i * 14 + 12, SelectionAlgorithms.DYE_COLORS[i]);
+            int x = sideColorX(i);
+            int y = sideColorY(i);
+            graphics.fill(x, y, x + 12, y + 12, SelectionAlgorithms.DYE_COLORS[i]);
             if (i == selectedColorIndex) {
-                graphics.renderOutline(x - 1, y + i * 14 - 1, 14, 14, 0xFF111111);
+                graphics.renderOutline(x - 1, y - 1, 14, 14, 0xFF111111);
             }
         }
-        int by = y + 234;
-        drawMiniButton(graphics, x - 10, by, 34, 16, "B", currentBold);
-        drawMiniButton(graphics, x - 10, by + 20, 34, 16, "I", currentItalic);
-        drawMiniIconButton(graphics, x - 10, by + 44, 34, 16, Icon.PEN, drawTool == Tool.PEN);
-        drawMiniIconButton(graphics, x - 10, by + 64, 34, 16, Icon.ERASER, drawTool == Tool.ERASER);
-        graphics.drawString(font, tr("gui.neostructuremapper.brush_size", Math.round(brushSize)), x - 12, by + 88, 0xFF4C3218, false);
+        int x = sideToolX();
+        int by = sideToolY();
+        drawMiniButton(graphics, x, by, 34, 16, "B", currentBold);
+        drawMiniButton(graphics, x, by + 20, 34, 16, "I", currentItalic);
+        drawMiniIconButton(graphics, x, by + 44, 34, 16, Icon.PEN, drawTool == Tool.PEN);
+        drawMiniIconButton(graphics, x, by + 64, 34, 16, Icon.ERASER, drawTool == Tool.ERASER);
+        graphics.drawString(font, tr("gui.neostructuremapper.brush_size", Math.round(brushSize)), x - 2, by + 88, 0xFF4C3218, false);
         if (showBrushSlider()) {
             int sx = brushSliderX();
             int sy = brushSliderY();
@@ -722,6 +725,26 @@ public final class DiagramScreen extends Screen {
         graphics.fill(x, y, x + w, y + h, selected ? 0xFFFFD37A : 0xFFE7D2A7);
         graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
         drawIcon(graphics, icon, x + 8, y, 18, 16, 0xFF3C2814);
+    }
+
+    private int sideColorBaseX() {
+        return noteX + noteW + 18;
+    }
+
+    private int sideColorX(int index) {
+        return sideColorBaseX() + (index % 2) * 16;
+    }
+
+    private int sideColorY(int index) {
+        return noteY + (index / 2) * 14;
+    }
+
+    private int sideToolX() {
+        return sideColorBaseX() - 10;
+    }
+
+    private int sideToolY() {
+        return noteY + 122;
     }
 
     private void drawSubTags(GuiGraphics graphics) {
@@ -765,7 +788,7 @@ public final class DiagramScreen extends Screen {
     }
 
     private int subTagsY() {
-        return noteY + noteH + 18;
+        return Math.max(noteY + noteH + 18, brushSliderY() + brushSliderH() + 10);
     }
 
     private int subTagsViewportW() {
@@ -1011,23 +1034,23 @@ public final class DiagramScreen extends Screen {
         if (inRect(mouseX, mouseY, sideX + sideW - 24, sideY + 6, 16, 16)) {
             return Component.translatable("gui.neostructuremapper.tooltip.close_panel");
         }
-        int colorX = noteX + noteW + 18;
         for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
-            if (inRect(mouseX, mouseY, colorX, noteY + i * 14, 12, 12)) {
+            if (inRect(mouseX, mouseY, sideColorX(i), sideColorY(i), 12, 12)) {
                 return Component.translatable("gui.neostructuremapper.tooltip.color");
             }
         }
-        int by = noteY + 234;
-        if (inRect(mouseX, mouseY, colorX - 10, by, 34, 16)) {
+        int x = sideToolX();
+        int by = sideToolY();
+        if (inRect(mouseX, mouseY, x, by, 34, 16)) {
             return Component.translatable("gui.neostructuremapper.tooltip.bold");
         }
-        if (inRect(mouseX, mouseY, colorX - 10, by + 20, 34, 16)) {
+        if (inRect(mouseX, mouseY, x, by + 20, 34, 16)) {
             return Component.translatable("gui.neostructuremapper.tooltip.italic");
         }
-        if (inRect(mouseX, mouseY, colorX - 10, by + 44, 34, 16)) {
+        if (inRect(mouseX, mouseY, x, by + 44, 34, 16)) {
             return Component.translatable("gui.neostructuremapper.tooltip.pen");
         }
-        if (inRect(mouseX, mouseY, colorX - 10, by + 64, 34, 16)) {
+        if (inRect(mouseX, mouseY, x, by + 64, 34, 16)) {
             return Component.translatable("gui.neostructuremapper.tooltip.eraser");
         }
         return null;
@@ -1132,27 +1155,27 @@ public final class DiagramScreen extends Screen {
             rotatingSubModel = true;
             return true;
         }
-        int colorX = noteX + noteW + 18;
         for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
-            if (inRect(mouseX, mouseY, colorX, noteY + i * 14, 12, 12)) {
+            if (inRect(mouseX, mouseY, sideColorX(i), sideColorY(i), 12, 12)) {
                 selectedColorIndex = i;
                 return true;
             }
         }
-        int by = noteY + 234;
-        if (inRect(mouseX, mouseY, colorX - 10, by, 34, 16)) {
+        int x = sideToolX();
+        int by = sideToolY();
+        if (inRect(mouseX, mouseY, x, by, 34, 16)) {
             currentBold = !currentBold;
             return true;
         }
-        if (inRect(mouseX, mouseY, colorX - 10, by + 20, 34, 16)) {
+        if (inRect(mouseX, mouseY, x, by + 20, 34, 16)) {
             currentItalic = !currentItalic;
             return true;
         }
-        if (inRect(mouseX, mouseY, colorX - 10, by + 44, 34, 16)) {
+        if (inRect(mouseX, mouseY, x, by + 44, 34, 16)) {
             drawTool = drawTool == Tool.PEN ? Tool.TEXT : Tool.PEN;
             return true;
         }
-        if (inRect(mouseX, mouseY, colorX - 10, by + 64, 34, 16)) {
+        if (inRect(mouseX, mouseY, x, by + 64, 34, 16)) {
             drawTool = drawTool == Tool.ERASER ? Tool.TEXT : Tool.ERASER;
             return true;
         }
@@ -1187,7 +1210,7 @@ public final class DiagramScreen extends Screen {
     }
 
     private int brushSliderY() {
-        return noteY + 334;
+        return sideToolY() + 100;
     }
 
     private int brushSliderW() {
