@@ -42,6 +42,7 @@
   "gui.neostructuremapper.no_sub_tags": "This block is not in any sub-selection",
   "png.neostructuremapper.export_time": "Exported: %s",
   "png.neostructuremapper.exporter": "Exporter: %s",
+  "png.neostructuremapper.exporter_label": "Exporter: ",
   "png.neostructuremapper.export_mode": "Mode: %s",
   "png.neostructuremapper.mode.opaque": "Opaque",
   "png.neostructuremapper.mode.noted": "Noted",

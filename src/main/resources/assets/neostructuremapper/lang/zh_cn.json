@@ -42,6 +42,7 @@
   "gui.neostructuremapper.no_sub_tags": "该方块不在任何子选区内",
   "png.neostructuremapper.export_time": "导出时间：%s",
   "png.neostructuremapper.exporter": "导出者：%s",
+  "png.neostructuremapper.exporter_label": "导出者：",
   "png.neostructuremapper.export_mode": "模式：%s",
   "png.neostructuremapper.mode.opaque": "不透明",
   "png.neostructuremapper.mode.noted": "注解",
