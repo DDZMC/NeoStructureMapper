@@ -20,7 +20,20 @@ public final class BlockAnnotation {
     }
 
     public boolean hasVisibleContent() {
-        return !plainText().isBlank() || !graffiti.isEmpty();
+        return !plainText().isBlank() || hasVisibleGraffiti();
+    }
+
+    public boolean hasVisibleGraffiti() {
+        for (GraffitiStroke stroke : graffiti) {
+            if (stroke.points.size() >= 2) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void removeInvisibleGraffiti() {
+        graffiti.removeIf(stroke -> stroke.points.size() < 2);
     }
 
     public String plainText() {

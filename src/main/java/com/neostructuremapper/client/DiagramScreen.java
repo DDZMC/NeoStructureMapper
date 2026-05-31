@@ -78,6 +78,7 @@ public final class DiagramScreen extends Screen {
     private boolean erasingGraffiti;
     private boolean graffitiErased;
     private boolean draggingBrushSlider;
+    private boolean clearGraffitiConfirm;
     private String renamingMain;
     private Integer renamingSub;
     private Integer expandedSubId;
@@ -131,6 +132,7 @@ public final class DiagramScreen extends Screen {
             expandedSubId = null;
             renamingSub = null;
             subTagScroll = 0;
+            clearGraffitiConfirm = false;
             needsLayout = true;
         }
         if (subStart != null && !currentSceneBounds().contains(subStart)) {
@@ -326,7 +328,11 @@ public final class DiagramScreen extends Screen {
             return true;
         }
         if (activeStroke != null) {
-            saveActiveAnnotation();
+            if (activeStroke.points.size() < 2) {
+                activeAnnotation().graffiti.remove(activeStroke);
+            } else {
+                saveActiveAnnotation();
+            }
             activeStroke = null;
             return true;
         }
@@ -377,6 +383,7 @@ public final class DiagramScreen extends Screen {
             renamingSub = null;
             expandedSubId = null;
             subTagScroll = 0;
+            clearGraffitiConfirm = false;
             init();
             return true;
         }
@@ -760,8 +767,9 @@ public final class DiagramScreen extends Screen {
         drawMiniButton(graphics, x, by + 20, 34, 16, "I", currentItalic);
         drawMiniIconButton(graphics, x, by + 44, 34, 16, Icon.PEN, drawTool == Tool.PEN);
         drawMiniIconButton(graphics, x, by + 64, 34, 16, Icon.ERASER, drawTool == Tool.ERASER);
-        graphics.drawString(font, tr("gui.neostructuremapper.brush_size", brushSizeLabel()), x - 2, by + 88, 0xFF4C3218, false);
+        drawClearGraffitiButton(graphics, x, clearGraffitiButtonY());
         if (showBrushSlider()) {
+            graphics.drawString(font, tr("gui.neostructuremapper.brush_size", brushSizeLabel()), x - 2, by + 104, 0xFF4C3218, false);
             int sx = brushSliderX();
             int sy = brushSliderY();
             int sw = brushSliderW();
@@ -782,6 +790,15 @@ public final class DiagramScreen extends Screen {
         graphics.fill(x, y, x + w, y + h, selected ? 0xFFFFD37A : 0xFFE7D2A7);
         graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
         drawIcon(graphics, icon, x + 8, y, 18, 16, 0xFF3C2814);
+    }
+
+    private void drawClearGraffitiButton(GuiGraphics graphics, int x, int y) {
+        int fill = clearGraffitiConfirm ? 0xFFE85845 : 0xFFE7D2A7;
+        int border = clearGraffitiConfirm ? 0xFF8E2E1D : 0xFF7B5A2E;
+        String label = tr(clearGraffitiConfirm ? "gui.neostructuremapper.clear_graffiti_confirm" : "gui.neostructuremapper.clear_graffiti");
+        graphics.fill(x, y, x + 34, y + 16, fill);
+        graphics.renderOutline(x, y, 34, 16, border);
+        graphics.drawCenteredString(font, label, x + 17, y + 5, 0xFF3C2814);
     }
 
     private int sideColorBaseX() {
@@ -845,7 +862,8 @@ public final class DiagramScreen extends Screen {
     }
 
     private int subTagsY() {
-        return Math.max(noteY + noteH + 18, brushSliderY() + brushSliderH() + 10);
+        int toolBottom = showBrushSlider() ? brushSliderY() + brushSliderH() : clearGraffitiButtonY() + 16;
+        return Math.max(noteY + noteH + 18, toolBottom + 10);
     }
 
     private int subTagsViewportW() {
@@ -1110,6 +1128,9 @@ public final class DiagramScreen extends Screen {
         if (inRect(mouseX, mouseY, x, by + 64, 34, 16)) {
             return Component.translatable("gui.neostructuremapper.tooltip.eraser");
         }
+        if (inRect(mouseX, mouseY, x, clearGraffitiButtonY(), 34, 16)) {
+            return Component.translatable(clearGraffitiConfirm ? "gui.neostructuremapper.tooltip.clear_graffiti_confirm" : "gui.neostructuremapper.tooltip.clear_graffiti");
+        }
         return null;
     }
 
@@ -1205,6 +1226,7 @@ public final class DiagramScreen extends Screen {
             activeBlock = null;
             expandedSubId = null;
             subTagScroll = 0;
+            clearGraffitiConfirm = false;
             init();
             return true;
         }
@@ -1215,6 +1237,7 @@ public final class DiagramScreen extends Screen {
         for (int i = 0; i < SelectionAlgorithms.DYE_COLORS.length; i++) {
             if (inRect(mouseX, mouseY, sideColorX(i), sideColorY(i), 12, 12)) {
                 selectedColorIndex = i;
+                clearGraffitiConfirm = false;
                 return true;
             }
         }
@@ -1222,26 +1245,36 @@ public final class DiagramScreen extends Screen {
         int by = sideToolY();
         if (inRect(mouseX, mouseY, x, by, 34, 16)) {
             currentBold = !currentBold;
+            clearGraffitiConfirm = false;
             return true;
         }
         if (inRect(mouseX, mouseY, x, by + 20, 34, 16)) {
             currentItalic = !currentItalic;
+            clearGraffitiConfirm = false;
             return true;
         }
         if (inRect(mouseX, mouseY, x, by + 44, 34, 16)) {
             drawTool = drawTool == Tool.PEN ? Tool.TEXT : Tool.PEN;
+            clearGraffitiConfirm = false;
             return true;
         }
         if (inRect(mouseX, mouseY, x, by + 64, 34, 16)) {
             drawTool = drawTool == Tool.ERASER ? Tool.TEXT : Tool.ERASER;
+            clearGraffitiConfirm = false;
+            return true;
+        }
+        if (inRect(mouseX, mouseY, x, clearGraffitiButtonY(), 34, 16)) {
+            handleClearGraffitiClick();
             return true;
         }
         if (showBrushSlider() && inRect(mouseX, mouseY, brushSliderX() - 4, brushSliderY(), brushSliderW() + 8, brushSliderH())) {
             draggingBrushSlider = true;
             updateBrushSizeFromMouse(mouseX);
+            clearGraffitiConfirm = false;
             return true;
         }
         if (inRect(mouseX, mouseY, noteX, noteY, noteW, noteH) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            clearGraffitiConfirm = false;
             if (drawTool == Tool.TEXT) {
                 noteCursor = cursorFromMouse(mouseX, mouseY);
                 adoptStyleAtCursor();
@@ -1255,11 +1288,28 @@ public final class DiagramScreen extends Screen {
             }
             return true;
         }
-        return handleTagClick(mouseX, mouseY, button);
+        boolean handledTag = handleTagClick(mouseX, mouseY, button);
+        if (handledTag) {
+            clearGraffitiConfirm = false;
+        }
+        return handledTag;
     }
 
     private boolean showBrushSlider() {
         return drawTool == Tool.PEN || drawTool == Tool.ERASER;
+    }
+
+    private void handleClearGraffitiClick() {
+        if (!clearGraffitiConfirm) {
+            clearGraffitiConfirm = true;
+            return;
+        }
+        clearGraffitiConfirm = false;
+        BlockAnnotation annotation = activeAnnotation();
+        if (!annotation.graffiti.isEmpty()) {
+            annotation.graffiti.clear();
+            saveActiveAnnotation();
+        }
     }
 
     private int brushSliderX() {
@@ -1267,7 +1317,11 @@ public final class DiagramScreen extends Screen {
     }
 
     private int brushSliderY() {
-        return sideToolY() + 100;
+        return sideToolY() + 116;
+    }
+
+    private int clearGraffitiButtonY() {
+        return sideToolY() + 84;
     }
 
     private int brushSliderW() {
@@ -1346,7 +1400,7 @@ public final class DiagramScreen extends Screen {
     }
 
     private void addStrokeCopy(List<GraffitiStroke> strokes, GraffitiStroke source, List<GraffitiStroke.Point> points) {
-        if (points.isEmpty()) {
+        if (points.size() < 2) {
             return;
         }
         GraffitiStroke copy = new GraffitiStroke(source.color, source.size);
@@ -1439,6 +1493,7 @@ public final class DiagramScreen extends Screen {
             if (!blockKey.equals(activeBlock)) {
                 expandedSubId = null;
                 subTagScroll = 0;
+                clearGraffitiConfirm = false;
             }
             activeBlock = blockKey;
             noteCursor = activeAnnotation().richText.length();
@@ -1651,8 +1706,10 @@ public final class DiagramScreen extends Screen {
             return;
         }
         MainSelection owner = ownerFor(activeBlock);
+        BlockAnnotation annotation = activeAnnotation();
+        annotation.removeInvisibleGraffiti();
         JsonObject json = baseAction(owner);
-        json.add("annotation", activeAnnotation().toJson());
+        json.add("annotation", annotation.toJson());
         PacketDistributor.sendToServer(new DiagramActionPayload("update_block", DiagramDataCodec.GSON.toJson(json)));
     }
 

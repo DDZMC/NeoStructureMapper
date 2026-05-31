@@ -72,7 +72,9 @@ public final class ClientPngExporter {
         Minecraft minecraft = Minecraft.getInstance();
         List<ClientSceneRenderer.SceneBlock> blocks = ClientSceneRenderer.collect(selection, context, portable);
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        List<AnnotationBox> annotationBoxes = annotationBoxes(blocks, NSMConfig.PNG_SHOW_BLOCK_CONTENTS.get());
+        List<AnnotationBox> annotationBoxes = NSMConfig.PNG_SHOW_ANNOTATIONS.get()
+                ? annotationBoxes(blocks, NSMConfig.PNG_SHOW_BLOCK_CONTENTS.get())
+                : List.of();
         float exportYaw = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_YAW : yaw;
         float exportPitch = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_PITCH : pitch;
         boolean hasCallouts = !annotationBoxes.isEmpty();
@@ -401,9 +403,13 @@ public final class ClientPngExporter {
     private static int graffitiLogicalHeight(List<GraffitiStroke> strokes) {
         float height = 0.0F;
         for (GraffitiStroke stroke : strokes) {
-            float radius = Math.max(1.0F, stroke.size * NOTE_CANVAS_RESOLUTION * 0.5F);
+            if (stroke.points.size() < 2) {
+                continue;
+            }
+            int size = graffitiPixelSize(stroke.size);
+            int half = size / 2;
             for (GraffitiStroke.Point point : stroke.points) {
-                height = Math.max(height, point.y() * NOTE_CANVAS_SOURCE_HEIGHT + radius + NOTE_CANVAS_BOTTOM_PADDING * NOTE_CANVAS_RESOLUTION);
+                height = Math.max(height, point.y() * NOTE_CANVAS_SOURCE_HEIGHT + half + 1 + NOTE_CANVAS_BOTTOM_PADDING * NOTE_CANVAS_RESOLUTION);
             }
         }
         return height <= 0.0F ? 0 : (int) Math.ceil(height / NOTE_CANVAS_RESOLUTION);
@@ -485,26 +491,29 @@ public final class ClientPngExporter {
             return;
         }
         for (GraffitiStroke stroke : strokes) {
-            GraffitiStroke.Point previous = null;
-            int size = Math.max(1, Math.round(stroke.size * NOTE_CANVAS_RESOLUTION));
-            for (GraffitiStroke.Point point : stroke.points) {
+            if (stroke.points.size() < 2) {
+                continue;
+            }
+            int size = graffitiPixelSize(stroke.size);
+            for (int i = 1; i < stroke.points.size(); i++) {
+                GraffitiStroke.Point previous = stroke.points.get(i - 1);
+                GraffitiStroke.Point point = stroke.points.get(i);
+                int ax = Math.round(previous.x() * NOTE_CANVAS_SOURCE_WIDTH);
+                int ay = Math.round(previous.y() * NOTE_CANVAS_SOURCE_HEIGHT);
                 int px = Math.round(point.x() * NOTE_CANVAS_SOURCE_WIDTH);
                 int py = Math.round(point.y() * NOTE_CANVAS_SOURCE_HEIGHT);
-                if (previous == null) {
-                    drawDot(graphics, px, py, size, stroke.color);
-                } else {
-                    int ax = Math.round(previous.x() * NOTE_CANVAS_SOURCE_WIDTH);
-                    int ay = Math.round(previous.y() * NOTE_CANVAS_SOURCE_HEIGHT);
-                    drawThickLine(graphics, ax, ay, px, py, size, stroke.color);
-                }
-                previous = point;
+                drawThickLine(graphics, ax, ay, px, py, size, stroke.color);
             }
         }
     }
 
+    private static int graffitiPixelSize(float size) {
+        return Math.max(1, Math.round(size * NOTE_CANVAS_RESOLUTION));
+    }
+
     private static void drawDot(GuiGraphics graphics, int x, int y, int size, int color) {
-        int radius = Math.max(1, size / 2);
-        guiFill(graphics, x - radius, y - radius, x + radius + 1, y + radius + 1, color);
+        int half = size / 2;
+        guiFill(graphics, x - half, y - half, x + half + 1, y + half + 1, color);
     }
 
     private static void drawThickLine(GuiGraphics graphics, int ax, int ay, int bx, int by, int size, int color) {
