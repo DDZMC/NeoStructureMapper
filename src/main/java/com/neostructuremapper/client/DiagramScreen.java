@@ -35,6 +35,9 @@ import org.lwjgl.glfw.GLFW;
 
 public final class DiagramScreen extends Screen {
     private static final float GUI_SCALE = 0.70710677F;
+    private static final int NOTE_CANVAS_SOURCE_WIDTH = 255;
+    private static final int NOTE_CANVAS_SOURCE_HEIGHT = 284;
+    private static final int NOTE_CANVAS_PADDING = 8;
     private final boolean portable;
     private final int sourceId;
     private final int selectedSlot;
@@ -161,8 +164,11 @@ public final class DiagramScreen extends Screen {
         sideH = modelH;
         noteX = sideX + 14;
         noteY = sideY + 34;
-        noteW = Math.max(180, sideW - 78);
-        noteH = Math.max(130, sideH / 2);
+        int maxNoteW = Math.max(120, sideW - 78);
+        int maxNoteH = Math.max(120, sideH / 2);
+        float noteScale = Math.max(0.45F, Math.min(maxNoteW / (float) NOTE_CANVAS_SOURCE_WIDTH, maxNoteH / (float) NOTE_CANVAS_SOURCE_HEIGHT));
+        noteW = Math.round(NOTE_CANVAS_SOURCE_WIDTH * noteScale);
+        noteH = Math.round(NOTE_CANVAS_SOURCE_HEIGHT * noteScale);
     }
 
     @Override
@@ -683,6 +689,10 @@ public final class DiagramScreen extends Screen {
     private void drawNoteEditor(GuiGraphics graphics) {
         graphics.fill(noteX, noteY, noteX + noteW, noteY + noteH, 0xFFFFFAEF);
         graphics.renderOutline(noteX, noteY, noteW, noteH, 0xFF9B7540);
+        float scale = noteCanvasScale();
+        graphics.pose().pushPose();
+        graphics.pose().translate(noteX, noteY, 0.0F);
+        graphics.pose().scale(scale, scale, 1.0F);
         List<LaidGlyph> glyphs = layoutNote();
         for (LaidGlyph glyph : glyphs) {
             graphics.drawString(font, glyph.glyph.component(), glyph.x, glyph.y, glyph.glyph.argb(), false);
@@ -695,13 +705,14 @@ public final class DiagramScreen extends Screen {
             for (int i = 1; i < stroke.points.size(); i++) {
                 GraffitiStroke.Point a = stroke.points.get(i - 1);
                 GraffitiStroke.Point b = stroke.points.get(i);
-                int ax = noteX + Math.round(a.x() * noteW);
-                int ay = noteY + Math.round(a.y() * noteH);
-                int bx = noteX + Math.round(b.x() * noteW);
-                int by = noteY + Math.round(b.y() * noteH);
+                int ax = Math.round(a.x() * NOTE_CANVAS_SOURCE_WIDTH);
+                int ay = Math.round(a.y() * NOTE_CANVAS_SOURCE_HEIGHT);
+                int bx = Math.round(b.x() * NOTE_CANVAS_SOURCE_WIDTH);
+                int by = Math.round(b.y() * NOTE_CANVAS_SOURCE_HEIGHT);
                 drawThickLine(graphics, ax, ay, bx, by, Math.max(1, Math.round(stroke.size)), stroke.color);
             }
         }
+        graphics.pose().popPose();
     }
 
     private void drawColorAndBrushBar(GuiGraphics graphics) {
@@ -1237,6 +1248,10 @@ public final class DiagramScreen extends Screen {
         return 18;
     }
 
+    private float noteCanvasScale() {
+        return noteW / (float) NOTE_CANVAS_SOURCE_WIDTH;
+    }
+
     private void updateBrushSizeFromMouse(double mouseX) {
         float amount = (float) ((mouseX - brushSliderX()) / brushSliderW());
         amount = Math.max(0.0F, Math.min(1.0F, amount));
@@ -1249,6 +1264,8 @@ public final class DiagramScreen extends Screen {
             return false;
         }
         double radius = Math.max(2.0D, brushSize / 2.0D);
+        double sourceX = (mouseX - noteX) / noteCanvasScale();
+        double sourceY = (mouseY - noteY) / noteCanvasScale();
         List<GraffitiStroke> replacement = new ArrayList<>();
         boolean changed = false;
         for (GraffitiStroke stroke : annotation.graffiti) {
@@ -1257,8 +1274,8 @@ public final class DiagramScreen extends Screen {
             boolean previousErased = false;
             for (GraffitiStroke.Point point : stroke.points) {
                 double threshold = radius + Math.max(1.0D, stroke.size / 2.0D);
-                boolean pointErased = distanceToPoint(mouseX, mouseY, point) <= threshold;
-                boolean segmentErased = previous != null && distanceToSegment(mouseX, mouseY, previous, point) <= threshold;
+                boolean pointErased = distanceToPoint(sourceX, sourceY, point) <= threshold;
+                boolean segmentErased = previous != null && distanceToSegment(sourceX, sourceY, previous, point) <= threshold;
                 if (previous == null) {
                     if (!pointErased) {
                         run.add(point);
@@ -1300,16 +1317,16 @@ public final class DiagramScreen extends Screen {
     }
 
     private double distanceToPoint(double mouseX, double mouseY, GraffitiStroke.Point point) {
-        double dx = mouseX - (noteX + point.x() * noteW);
-        double dy = mouseY - (noteY + point.y() * noteH);
+        double dx = mouseX - point.x() * NOTE_CANVAS_SOURCE_WIDTH;
+        double dy = mouseY - point.y() * NOTE_CANVAS_SOURCE_HEIGHT;
         return Math.sqrt(dx * dx + dy * dy);
     }
 
     private double distanceToSegment(double mouseX, double mouseY, GraffitiStroke.Point a, GraffitiStroke.Point b) {
-        double ax = noteX + a.x() * noteW;
-        double ay = noteY + a.y() * noteH;
-        double bx = noteX + b.x() * noteW;
-        double by = noteY + b.y() * noteH;
+        double ax = a.x() * NOTE_CANVAS_SOURCE_WIDTH;
+        double ay = a.y() * NOTE_CANVAS_SOURCE_HEIGHT;
+        double bx = b.x() * NOTE_CANVAS_SOURCE_WIDTH;
+        double by = b.y() * NOTE_CANVAS_SOURCE_HEIGHT;
         double dx = bx - ax;
         double dy = by - ay;
         if (dx == 0.0D && dy == 0.0D) {
@@ -1504,24 +1521,24 @@ public final class DiagramScreen extends Screen {
 
     private List<LaidGlyph> layoutNote() {
         List<LaidGlyph> result = new ArrayList<>();
-        int x = noteX + 8;
-        int y = noteY + 8;
+        int x = NOTE_CANVAS_PADDING;
+        int y = NOTE_CANVAS_PADDING;
         int lineHeight = font.lineHeight + 3;
-        int maxX = noteX + noteW - 8;
+        int maxX = NOTE_CANVAS_SOURCE_WIDTH - NOTE_CANVAS_PADDING;
         List<RichTextDocument.Glyph> glyphs = activeAnnotation().richText.glyphs();
         for (int i = 0; i < glyphs.size(); i++) {
             RichTextDocument.Glyph glyph = glyphs.get(i);
             if (glyph.value() == '\n') {
-                x = noteX + 8;
+                x = NOTE_CANVAS_PADDING;
                 y += lineHeight;
                 continue;
             }
             int glyphWidth = Math.max(1, font.width(String.valueOf(glyph.value())));
             if (x + glyphWidth > maxX) {
-                x = noteX + 8;
+                x = NOTE_CANVAS_PADDING;
                 y += lineHeight;
             }
-            if (y + font.lineHeight <= noteY + noteH - 4) {
+            if (y + font.lineHeight <= NOTE_CANVAS_SOURCE_HEIGHT - 4) {
                 result.add(new LaidGlyph(i, glyph, x, y, glyphWidth));
             }
             x += glyphWidth;
@@ -1530,26 +1547,26 @@ public final class DiagramScreen extends Screen {
     }
 
     private CursorPos cursorPosition(int index) {
-        int x = noteX + 8;
-        int y = noteY + 8;
+        int x = NOTE_CANVAS_PADDING;
+        int y = NOTE_CANVAS_PADDING;
         int lineHeight = font.lineHeight + 3;
-        int maxX = noteX + noteW - 8;
+        int maxX = NOTE_CANVAS_SOURCE_WIDTH - NOTE_CANVAS_PADDING;
         List<RichTextDocument.Glyph> glyphs = activeAnnotation().richText.glyphs();
         for (int i = 0; i < glyphs.size() && i < index; i++) {
             RichTextDocument.Glyph glyph = glyphs.get(i);
             if (glyph.value() == '\n') {
-                x = noteX + 8;
+                x = NOTE_CANVAS_PADDING;
                 y += lineHeight;
                 continue;
             }
             int glyphWidth = Math.max(1, font.width(String.valueOf(glyph.value())));
             if (x + glyphWidth > maxX) {
-                x = noteX + 8;
+                x = NOTE_CANVAS_PADDING;
                 y += lineHeight;
             }
             x += glyphWidth;
         }
-        return new CursorPos(x, Math.min(y, noteY + noteH - font.lineHeight - 4));
+        return new CursorPos(x, Math.min(y, NOTE_CANVAS_SOURCE_HEIGHT - font.lineHeight - 4));
     }
 
     private int cursorFromMouse(double mouseX, double mouseY) {
@@ -1557,12 +1574,15 @@ public final class DiagramScreen extends Screen {
         if (glyphs.isEmpty()) {
             return 0;
         }
+        float scale = noteCanvasScale();
+        double sourceX = (mouseX - noteX) / scale;
+        double sourceY = (mouseY - noteY) / scale;
         int lineHeight = font.lineHeight + 3;
-        int targetLineY = noteY + 8 + Math.max(0, (int) ((mouseY - noteY - 8) / lineHeight)) * lineHeight;
+        int targetLineY = NOTE_CANVAS_PADDING + Math.max(0, (int) ((sourceY - NOTE_CANVAS_PADDING) / lineHeight)) * lineHeight;
         int best = activeAnnotation().richText.length();
         for (LaidGlyph glyph : glyphs) {
             if (Math.abs(glyph.y - targetLineY) <= lineHeight / 2) {
-                if (mouseX < glyph.x + glyph.width / 2.0D) {
+                if (sourceX < glyph.x + glyph.width / 2.0D) {
                     return glyph.index;
                 }
                 best = glyph.index + 1;
