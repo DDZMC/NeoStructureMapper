@@ -58,8 +58,11 @@ public final class ClientPngExporter {
     private static final int CALLOUT_MAX_INVENTORY_COLUMNS = 8;
     private static final int CALLOUT_INVENTORY_SLOT_STEP = 38;
     private static final int NOTE_CANVAS_BOTTOM_PADDING = 8;
-    private static final int NOTE_CANVAS_SOURCE_WIDTH = 255;
-    private static final int NOTE_CANVAS_SOURCE_HEIGHT = 284;
+    private static final int NOTE_CANVAS_RESOLUTION = 2;
+    private static final int NOTE_CANVAS_LOGICAL_WIDTH = 255;
+    private static final int NOTE_CANVAS_LOGICAL_HEIGHT = 284;
+    private static final int NOTE_CANVAS_SOURCE_WIDTH = NOTE_CANVAS_LOGICAL_WIDTH * NOTE_CANVAS_RESOLUTION;
+    private static final int NOTE_CANVAS_SOURCE_HEIGHT = NOTE_CANVAS_LOGICAL_HEIGHT * NOTE_CANVAS_RESOLUTION;
     private static final int NOTE_CANVAS_PADDING = 8;
 
     private ClientPngExporter() {
@@ -368,10 +371,10 @@ public final class ClientPngExporter {
         if (annotation == null) {
             return NoteLayout.EMPTY;
         }
-        int textSourceHeight = annotation.richText.isBlank() ? 0 : richTextSourceHeight(minecraft, annotation.richText);
-        int graffitiSourceHeight = graffitiSourceHeight(annotation.graffiti);
-        int sourceHeight = Math.max(textSourceHeight, graffitiSourceHeight);
-        return new NoteLayout(sourceHeight == 0 ? 0 : (int) Math.ceil(sourceHeight * scale));
+        int textLogicalHeight = annotation.richText.isBlank() ? 0 : richTextLogicalHeight(minecraft, annotation.richText);
+        int graffitiLogicalHeight = graffitiLogicalHeight(annotation.graffiti);
+        int logicalHeight = Math.max(textLogicalHeight, graffitiLogicalHeight);
+        return new NoteLayout(logicalHeight == 0 ? 0 : (int) Math.ceil(logicalHeight * scale));
     }
 
     private static PackedColumns packColumns(List<AnnotationLayout> annotations) {
@@ -395,22 +398,22 @@ public final class ClientPngExporter {
         return currentHeight == 0 ? annotation.boxHeight : currentHeight + CALLOUT_GAP + annotation.boxHeight;
     }
 
-    private static int graffitiSourceHeight(List<GraffitiStroke> strokes) {
+    private static int graffitiLogicalHeight(List<GraffitiStroke> strokes) {
         float height = 0.0F;
         for (GraffitiStroke stroke : strokes) {
-            float radius = Math.max(1.0F, stroke.size * 0.5F);
+            float radius = Math.max(1.0F, stroke.size * NOTE_CANVAS_RESOLUTION * 0.5F);
             for (GraffitiStroke.Point point : stroke.points) {
-                height = Math.max(height, point.y() * NOTE_CANVAS_SOURCE_HEIGHT + radius + NOTE_CANVAS_BOTTOM_PADDING);
+                height = Math.max(height, point.y() * NOTE_CANVAS_SOURCE_HEIGHT + radius + NOTE_CANVAS_BOTTOM_PADDING * NOTE_CANVAS_RESOLUTION);
             }
         }
-        return height <= 0.0F ? 0 : (int) Math.ceil(height);
+        return height <= 0.0F ? 0 : (int) Math.ceil(height / NOTE_CANVAS_RESOLUTION);
     }
 
-    private static int richTextSourceHeight(Minecraft minecraft, RichTextDocument document) {
+    private static int richTextLogicalHeight(Minecraft minecraft, RichTextDocument document) {
         int x = NOTE_CANVAS_PADDING;
         int y = NOTE_CANVAS_PADDING;
         int lineHeight = minecraft.font.lineHeight + 3;
-        int maxX = NOTE_CANVAS_SOURCE_WIDTH - NOTE_CANVAS_PADDING;
+        int maxX = NOTE_CANVAS_LOGICAL_WIDTH - NOTE_CANVAS_PADDING;
         int bottom = 0;
         for (var glyph : document.glyphs()) {
             if (glyph.value() == '\n') {
@@ -434,6 +437,11 @@ public final class ClientPngExporter {
         graphics.pose().translate(x, y, 0.0F);
         graphics.pose().scale(scale, scale, 1.0F);
         drawRichText(graphics, annotation.richText);
+        graphics.pose().popPose();
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0F);
+        float sourceScale = scale / NOTE_CANVAS_RESOLUTION;
+        graphics.pose().scale(sourceScale, sourceScale, 1.0F);
         drawGraffiti(graphics, annotation.graffiti);
         graphics.pose().popPose();
     }
@@ -443,7 +451,7 @@ public final class ClientPngExporter {
         int x = NOTE_CANVAS_PADDING;
         int y = NOTE_CANVAS_PADDING;
         int lineHeight = minecraft.font.lineHeight + 3;
-        int maxX = NOTE_CANVAS_SOURCE_WIDTH - NOTE_CANVAS_PADDING;
+        int maxX = NOTE_CANVAS_LOGICAL_WIDTH - NOTE_CANVAS_PADDING;
         for (var glyph : document.glyphs()) {
             if (glyph.value() == '\n') {
                 x = NOTE_CANVAS_PADDING;
@@ -461,7 +469,7 @@ public final class ClientPngExporter {
     }
 
     private static int noteWidth(float scale) {
-        return Math.max(1, Math.round(NOTE_CANVAS_SOURCE_WIDTH * scale));
+        return Math.max(1, Math.round(NOTE_CANVAS_LOGICAL_WIDTH * scale));
     }
 
     private static int contentWidth(float scale) {
@@ -478,7 +486,7 @@ public final class ClientPngExporter {
         }
         for (GraffitiStroke stroke : strokes) {
             GraffitiStroke.Point previous = null;
-            int size = Math.max(1, Math.round(stroke.size));
+            int size = Math.max(1, Math.round(stroke.size * NOTE_CANVAS_RESOLUTION));
             for (GraffitiStroke.Point point : stroke.points) {
                 int px = Math.round(point.x() * NOTE_CANVAS_SOURCE_WIDTH);
                 int py = Math.round(point.y() * NOTE_CANVAS_SOURCE_HEIGHT);
