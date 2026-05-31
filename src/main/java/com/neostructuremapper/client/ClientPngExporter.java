@@ -46,10 +46,14 @@ public final class ClientPngExporter {
     private static final int INFO_WIDTH = 760;
     private static final int INFO_MARGIN = 18;
     private static final int TEXT_LINE_STEP = 24;
-    private static final int CALLOUT_BOX_WIDTH = 570;
-    private static final int CALLOUT_TEXT_WIDTH = 510;
+    private static final float CALLOUT_MIN_SCALE = 1.2F;
+    private static final int CALLOUT_BOX_X_PADDING = 60;
     private static final int CALLOUT_BOX_X_OFFSET = 18;
     private static final int CALLOUT_TEXT_X_OFFSET = 36;
+    private static final int CALLOUT_GAP = 18;
+    private static final int CALLOUT_INVENTORY_COLUMNS = 8;
+    private static final int CALLOUT_INVENTORY_SLOT_STEP = 38;
+    private static final int NOTE_CANVAS_BOTTOM_PADDING = 8;
     private static final int NOTE_CANVAS_SOURCE_WIDTH = 255;
     private static final int NOTE_CANVAS_SOURCE_HEIGHT = 284;
 
@@ -65,11 +69,12 @@ public final class ClientPngExporter {
         float exportPitch = NSMConfig.PNG_VIEW_MODE.get() == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_PITCH : pitch;
         int modelWidth = Math.max(INFO_WIDTH + 80, (bounds.sizeX() + bounds.sizeZ()) * 42 + 260);
         int modelAreaHeight = Math.max(396, bounds.sizeY() * 58 + (bounds.sizeX() + bounds.sizeZ()) * 22 + 96);
-        int calloutWidth = annotationBoxes.isEmpty() ? 80 : CALLOUT_BOX_X_OFFSET + CALLOUT_BOX_WIDTH + 48;
         int infoHeight = exportInfoHeight(selection);
         int modelY = infoHeight + 48;
+        CalloutLayout calloutLayout = calloutLayout(minecraft, annotationBoxes, Math.max(220, modelY + modelAreaHeight - 130));
+        int calloutWidth = annotationBoxes.isEmpty() ? 80 : CALLOUT_BOX_X_OFFSET + calloutLayout.boxWidth + 48;
         int width = modelWidth + calloutWidth;
-        int height = Math.max(modelY + modelAreaHeight + 44, 130 + estimateCalloutsHeight(minecraft, annotationBoxes) + 34);
+        int height = Math.max(modelY + modelAreaHeight + 44, 130 + calloutLayout.totalHeight + 34);
 
         Path directory = SelectionStorage.exportDirectory();
         Files.createDirectories(directory);
@@ -104,7 +109,7 @@ public final class ClientPngExporter {
             int modelH = modelAreaHeight;
             drawExportInfo(graphics, selection, modelX, 24, layerMode);
             drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers, layerMode);
-            drawCallouts(graphics, selection, blocks, bounds, annotationBoxes, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch, layerMode);
+            drawCallouts(graphics, selection, blocks, bounds, calloutLayout, modelX, modelY, modelW, modelH, modelWidth + 24, exportYaw, exportPitch, layerMode);
             drawScaledString(graphics, NeoStructureMapper.MOD_NAME, width - scaledStringWidth(minecraft, NeoStructureMapper.MOD_NAME) - 34, height - 44, 0x99614A2A);
             graphics.flush();
             try (NativeImage image = Screenshot.takeScreenshot(target)) {
@@ -239,12 +244,12 @@ public final class ClientPngExporter {
         graphics.pose().popPose();
     }
 
-    private static void drawScaledWordWrap(GuiGraphics graphics, Component text, int x, int y, int width, int color) {
+    private static void drawScaledWordWrap(GuiGraphics graphics, Component text, int x, int y, float scale, int color) {
         Minecraft minecraft = Minecraft.getInstance();
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0.0F);
-        graphics.pose().scale(PNG_TEXT_SCALE, PNG_TEXT_SCALE, 1.0F);
-        graphics.drawWordWrap(minecraft.font, text, 0, 0, unscaledWidth(width), color);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.drawWordWrap(minecraft.font, text, 0, 0, NOTE_CANVAS_SOURCE_WIDTH, color);
         graphics.pose().popPose();
     }
 
@@ -256,16 +261,7 @@ public final class ClientPngExporter {
         return Math.round(minecraft.font.lineHeight * PNG_TEXT_SCALE);
     }
 
-    private static int scaledWordWrapHeight(Minecraft minecraft, Component text, int width) {
-        return Math.round(minecraft.font.wordWrapHeight(text, unscaledWidth(width)) * PNG_TEXT_SCALE);
-    }
-
-    private static int unscaledWidth(int scaledWidth) {
-        return Math.max(1, Math.round(scaledWidth / PNG_TEXT_SCALE));
-    }
-
-    private static void drawCallouts(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, List<AnnotationBox> boxes, int modelX, int modelY, int modelW, int modelH, int boxX, float yaw, float pitch, boolean layerMode) {
-        Minecraft minecraft = Minecraft.getInstance();
+    private static void drawCallouts(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, CalloutLayout calloutLayout, int modelX, int modelY, int modelW, int modelH, int boxX, float yaw, float pitch, boolean layerMode) {
         Map<String, ClientSceneRenderer.ProjectedBlock> projected = new HashMap<>();
         List<ClientSceneRenderer.ProjectedBlock> projectedBlocks = layerMode
                 ? ClientSceneRenderer.projectLayered(blocks, bounds, modelX + 6, modelY + 6, modelW - 12, modelH - 12, 1.0F, yaw, pitch, 0.0F, 0.0F, null)
@@ -274,11 +270,10 @@ public final class ClientPngExporter {
             projected.put(block.sceneBlock().block().pos, block);
         }
         int y = 130;
-        for (AnnotationBox box : boxes) {
+        for (AnnotationLayout layout : calloutLayout.annotations) {
+            AnnotationBox box = layout.box;
             BlockAnnotation annotation = box.owner.annotations.get(box.posKey);
-            NoteLayout noteLayout = noteLayout(minecraft, annotation);
-            int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMConfig.PNG_CONTENT_ITEMS.get()) + 7) / 8) * 22;
-            int boxHeight = Math.max(82, 34 + noteLayout.areaHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
+            NoteLayout noteLayout = layout.note;
             int boxLeft = boxX + CALLOUT_BOX_X_OFFSET;
             int textLeft = boxX + CALLOUT_TEXT_X_OFFSET;
             ClientSceneRenderer.ProjectedBlock point = projected.get(box.posKey);
@@ -286,59 +281,108 @@ public final class ClientPngExporter {
                 drawLine(graphics, point.x(), point.y(), boxX, y + 18, 0xFF6B4A24);
                 guiHLine(graphics, boxX, boxLeft, y + 18, 0xFF6B4A24);
             }
-            guiFill(graphics, boxLeft, y, boxLeft + CALLOUT_BOX_WIDTH, y + boxHeight, 0xEEF8EDCF);
-            guiOutline(graphics, boxLeft, y, CALLOUT_BOX_WIDTH, boxHeight, 0xFF7B5A2E);
+            guiFill(graphics, boxLeft, y, boxLeft + calloutLayout.boxWidth, y + layout.boxHeight, 0xEEF8EDCF);
+            guiOutline(graphics, boxLeft, y, calloutLayout.boxWidth, layout.boxHeight, 0xFF7B5A2E);
             int textY = y + 12;
             if (!box.inventory.isEmpty()) {
                 drawInventoryIcons(graphics, box.inventory, textLeft, textY, NSMConfig.PNG_CONTENT_ITEMS.get());
-                textY += inventoryRows + 2;
-                guiHLine(graphics, textLeft, textLeft + CALLOUT_TEXT_WIDTH, textY, 0xFF9B7540);
+                textY += layout.inventoryRows + 2;
+                guiHLine(graphics, textLeft, textLeft + calloutLayout.contentWidth, textY, 0xFF9B7540);
                 textY += 8;
             }
             if (annotation != null && noteLayout.areaHeight > 0) {
-                guiFill(graphics, textLeft, textY, textLeft + CALLOUT_TEXT_WIDTH, textY + noteLayout.areaHeight, 0x22FFFFFF);
+                guiFill(graphics, textLeft, textY, textLeft + calloutLayout.contentWidth, textY + noteLayout.areaHeight, 0x22FFFFFF);
                 if (!annotation.richText.isBlank()) {
-                    drawScaledWordWrap(graphics, annotation.richText.asComponent(Integer.MAX_VALUE, false), textLeft, textY, CALLOUT_TEXT_WIDTH, 0xFF2F2213);
+                    drawScaledWordWrap(graphics, annotation.richText.asComponent(Integer.MAX_VALUE, false), textLeft, textY, calloutLayout.scale, 0xFF2F2213);
                 }
-                drawGraffiti(graphics, annotation.graffiti, textLeft, textY, CALLOUT_TEXT_WIDTH, noteLayout.graffitiHeight);
+                drawGraffiti(graphics, annotation.graffiti, textLeft, textY, calloutLayout.scale);
             }
-            y += boxHeight + 18;
+            y += layout.boxHeight + CALLOUT_GAP;
         }
     }
 
-    private static int estimateCalloutsHeight(Minecraft minecraft, List<AnnotationBox> boxes) {
+    private static CalloutLayout calloutLayout(Minecraft minecraft, List<AnnotationBox> boxes, int targetHeight) {
+        if (boxes.isEmpty()) {
+            return CalloutLayout.EMPTY;
+        }
+        float scale = chooseCalloutScale(minecraft, boxes, targetHeight);
+        int contentWidth = contentWidth(scale);
+        int boxWidth = contentWidth + CALLOUT_BOX_X_PADDING;
+        List<AnnotationLayout> annotations = new ArrayList<>();
+        int totalHeight = 0;
+        for (AnnotationBox box : boxes) {
+            AnnotationLayout annotationLayout = annotationLayout(minecraft, box, scale);
+            annotations.add(annotationLayout);
+            totalHeight += annotationLayout.boxHeight + CALLOUT_GAP;
+        }
+        return new CalloutLayout(scale, contentWidth, boxWidth, annotations, Math.max(0, totalHeight - CALLOUT_GAP));
+    }
+
+    private static float chooseCalloutScale(Minecraft minecraft, List<AnnotationBox> boxes, int targetHeight) {
+        if (calloutsHeight(minecraft, boxes, PNG_TEXT_SCALE) <= targetHeight) {
+            return PNG_TEXT_SCALE;
+        }
+        if (calloutsHeight(minecraft, boxes, CALLOUT_MIN_SCALE) > targetHeight) {
+            return CALLOUT_MIN_SCALE;
+        }
+        float low = CALLOUT_MIN_SCALE;
+        float high = PNG_TEXT_SCALE;
+        for (int i = 0; i < 12; i++) {
+            float mid = (low + high) * 0.5F;
+            if (calloutsHeight(minecraft, boxes, mid) <= targetHeight) {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        return low;
+    }
+
+    private static int calloutsHeight(Minecraft minecraft, List<AnnotationBox> boxes, float scale) {
         int height = 0;
         for (AnnotationBox box : boxes) {
-            height += annotationBoxHeight(minecraft, box) + 18;
+            height += annotationLayout(minecraft, box, scale).boxHeight + CALLOUT_GAP;
         }
-        return Math.max(0, height - 18);
+        return Math.max(0, height - CALLOUT_GAP);
     }
 
-    private static int annotationBoxHeight(Minecraft minecraft, AnnotationBox box) {
+    private static AnnotationLayout annotationLayout(Minecraft minecraft, AnnotationBox box, float scale) {
         BlockAnnotation annotation = box.owner.annotations.get(box.posKey);
-        NoteLayout noteLayout = noteLayout(minecraft, annotation);
-        int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMConfig.PNG_CONTENT_ITEMS.get()) + 7) / 8) * 22;
-        return Math.max(82, 34 + noteLayout.areaHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
+        NoteLayout noteLayout = noteLayout(minecraft, annotation, scale);
+        int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMConfig.PNG_CONTENT_ITEMS.get()) + CALLOUT_INVENTORY_COLUMNS - 1) / CALLOUT_INVENTORY_COLUMNS) * 22;
+        int boxHeight = Math.max(82, 34 + noteLayout.areaHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
+        return new AnnotationLayout(box, noteLayout, inventoryRows, boxHeight);
     }
 
-    private static NoteLayout noteLayout(Minecraft minecraft, BlockAnnotation annotation) {
+    private static NoteLayout noteLayout(Minecraft minecraft, BlockAnnotation annotation, float scale) {
         if (annotation == null) {
             return NoteLayout.EMPTY;
         }
-        int textHeight = annotation.richText.isBlank() ? 0 : scaledWordWrapHeight(minecraft, annotation.richText.asComponent(Integer.MAX_VALUE, false), CALLOUT_TEXT_WIDTH);
-        int graffitiHeight = annotation.graffiti.isEmpty() ? 0 : proportionalCanvasHeight(CALLOUT_TEXT_WIDTH);
-        return new NoteLayout(Math.max(textHeight, graffitiHeight), graffitiHeight);
+        int textSourceHeight = annotation.richText.isBlank() ? 0 : minecraft.font.wordWrapHeight(annotation.richText.asComponent(Integer.MAX_VALUE, false), NOTE_CANVAS_SOURCE_WIDTH);
+        int graffitiSourceHeight = graffitiSourceHeight(annotation.graffiti);
+        int sourceHeight = Math.max(textSourceHeight, graffitiSourceHeight);
+        return new NoteLayout(sourceHeight == 0 ? 0 : (int) Math.ceil(sourceHeight * scale));
     }
 
-    private static int proportionalCanvasHeight(int width) {
-        return Math.round(width * NOTE_CANVAS_SOURCE_HEIGHT / (float) NOTE_CANVAS_SOURCE_WIDTH);
+    private static int graffitiSourceHeight(List<GraffitiStroke> strokes) {
+        float height = 0.0F;
+        for (GraffitiStroke stroke : strokes) {
+            float radius = Math.max(1.0F, stroke.size * 0.5F);
+            for (GraffitiStroke.Point point : stroke.points) {
+                height = Math.max(height, point.y() * NOTE_CANVAS_SOURCE_HEIGHT + radius + NOTE_CANVAS_BOTTOM_PADDING);
+            }
+        }
+        return height <= 0.0F ? 0 : (int) Math.ceil(height);
     }
 
-    private static void drawGraffiti(GuiGraphics graphics, List<GraffitiStroke> strokes, int x, int y, int w, int h) {
-        if (strokes.isEmpty() || h <= 0) {
+    private static int contentWidth(float scale) {
+        return Math.max(CALLOUT_INVENTORY_COLUMNS * CALLOUT_INVENTORY_SLOT_STEP, Math.round(NOTE_CANVAS_SOURCE_WIDTH * scale));
+    }
+
+    private static void drawGraffiti(GuiGraphics graphics, List<GraffitiStroke> strokes, int x, int y, float canvasScale) {
+        if (strokes.isEmpty()) {
             return;
         }
-        float canvasScale = w / (float) NOTE_CANVAS_SOURCE_WIDTH;
         for (GraffitiStroke stroke : strokes) {
             GraffitiStroke.Point previous = null;
             int size = Math.max(1, Math.round(stroke.size * canvasScale));
@@ -381,13 +425,13 @@ public final class ClientPngExporter {
         int drawn = 0;
         for (InventoryEntry entry : inventory) {
             if (drawn >= limit) {
-                graphics.drawString(minecraft.font, "…", x + drawn * 38, y + 5, 0xFF2F2213, false);
+                graphics.drawString(minecraft.font, "…", x + (drawn % CALLOUT_INVENTORY_COLUMNS) * CALLOUT_INVENTORY_SLOT_STEP, y + (drawn / CALLOUT_INVENTORY_COLUMNS) * 22 + 5, 0xFF2F2213, false);
                 return;
             }
             ItemStack stack = entry.toStack();
             if (!stack.isEmpty()) {
-                int iconX = x + (drawn % 8) * 38;
-                int iconY = y + (drawn / 8) * 22;
+                int iconX = x + (drawn % CALLOUT_INVENTORY_COLUMNS) * CALLOUT_INVENTORY_SLOT_STEP;
+                int iconY = y + (drawn / CALLOUT_INVENTORY_COLUMNS) * 22;
                 graphics.renderItem(stack, iconX, iconY);
                 graphics.drawString(minecraft.font, "x" + entry.count(), iconX + 17, iconY + 6, 0xFF2F2213, false);
                 drawn++;
@@ -448,7 +492,14 @@ public final class ClientPngExporter {
     private record AnnotationBox(String posKey, MainSelection owner, List<InventoryEntry> inventory) {
     }
 
-    private record NoteLayout(int areaHeight, int graffitiHeight) {
-        private static final NoteLayout EMPTY = new NoteLayout(0, 0);
+    private record CalloutLayout(float scale, int contentWidth, int boxWidth, List<AnnotationLayout> annotations, int totalHeight) {
+        private static final CalloutLayout EMPTY = new CalloutLayout(PNG_TEXT_SCALE, ClientPngExporter.contentWidth(PNG_TEXT_SCALE), ClientPngExporter.contentWidth(PNG_TEXT_SCALE) + CALLOUT_BOX_X_PADDING, List.of(), 0);
+    }
+
+    private record AnnotationLayout(AnnotationBox box, NoteLayout note, int inventoryRows, int boxHeight) {
+    }
+
+    private record NoteLayout(int areaHeight) {
+        private static final NoteLayout EMPTY = new NoteLayout(0);
     }
 }
