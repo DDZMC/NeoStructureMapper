@@ -1,0 +1,16 @@
+.gradle/
+build/
+run/
+run-data/
+repo/
+local-maven/
+out/
+*.log
+*.tmp
+*.bak
+/.idea/
+/.vscode/
+*.iml
+expstrsch/
+NeoStructureMapper-1.0.0.jar
+OriProp.txt
