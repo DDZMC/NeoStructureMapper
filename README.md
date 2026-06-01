@@ -1,12 +1,68 @@
-请编写一个Neoforge平台、1.21.1版本的Minecraft模组，它有两大基础功能：
-一、选区
-	选区分为主选区和子选区，主选区可用框选笔创建。框选笔是一种手持工具，右键方块选起始点，再右键另一个方块选终点，两点确定的立方体即是主选区。选区（包括主选区和子选区）只在手持框选笔时可见。手持框选笔左键点击准星所指的主选区，对应主选区连带其保存的信息和包含的子选区会被删除。不可用该方法单独删除某个子选区。利用框选笔创建主选区时，确定起始点后选择终点前，主选区的预计范围应随准星指向方块实时可见，视觉效果类似机械动力航空学中的蜂蜜胶（https://github.com/Creators-of-Aeronautics/Simulated-Project）。选区创建时有自己的编号，也可以被重命名，但编号保持不变，这保证每个选区是唯一的。主选区保存着其中所有方块的备注、涂鸦信息以及各个子选区的信息。子选区仅作提示作用。一个方块可以同时位于多个主选区和子选区内。
-二、图解
-	图解分为结构图解和便携图解。图解具有三大功能：备注、导出和导入。
-	1.备注
-		结构图解可以右键放置在方块上，类似于机械动力航空学中的结构图解（链接同上）。如果其依附的方块不在任何选区内，右键点击该结构图解会在actionbar位置提示玩家新建选区。如果其依附的方块在主选区内，右键点击该结构图解或者玩家手持便携图解右键时会打开图解的GUI界面。GUI界面包含主菜单和二级菜单。主菜单的主要元素是一个3D模型，展示了对应主选区的内含方块（如果对应主选区与其它主选区相交（除相邻外），则图解会展示所有相交选区的3D模型，这使得不规则形状模型成为可能）和主选区包含的子选区。左键按住3D模型并拖拽可以使其旋转。滑动滚轮可以进行缩放。按下键盘上的"-"""="键可以像洋葱一样一层层剥开模型（即洋葱层级，见注）。鼠标悬停在某个方块上会使其高亮，并以悬浮窗形式显示该方块保存的备注及内容物（例如箱子、漏斗等）信息。注意空气不应被视为方块，应视为空位置。其中，备注最多显示25字，多余部分以省略号省略，若内容过长应自动换行。不显示涂鸦。内容物以物品图标x个数形式显示在同一行，以逗号分割，最多显示5种，多余部分以省略号省略。以上的"25字""5种"为默认值，应可以通过配置文件调整。如果同时存在内容物和备注，则内容物显示在上面，备注显示在下面，中间以细横线分割。右键点击某个方块时，二级菜单会出现，同时主菜单左移以给其留出空间，该方块持续高亮直到二级菜单关闭。二级菜单的上半部分是一整块记事本（与二级菜单之间不留边界），允许玩家输入备注信息，或者用笔涂鸦，或用橡皮擦除涂鸦。备注信息应支持光标、退格、回车换行和自动换行。备注信息应支持彩色和粗体斜体，这可以通过原版游戏中的文本组件实现。文本选色器固定在二级菜单右侧的附加栏竖向排列，有16色可选，对应原版游戏中的16色染料。选中颜色时该颜色应被框选以提示玩家。笔和橡皮同样在附加栏，位于文本选色器下方。选中笔时会自动弹出笔选色器和笔触大小滑块，选中橡皮可弹出笔触大小滑块。选中时，按住左键可进行涂鸦/擦除；再次点击笔/橡皮按钮取消选中，若二者均未选中则变回文字模式。备注和涂鸦信息应实时保存在主选区的信息中。二级菜单的下方是子选区标签栏，显示该方块所处的全部子选区。左键标签栏可使其展开，显示对应子选区的3D建模，其同样可以旋转、缩放、分层，但是不能继续被右键点击。同色且相交（不包括相邻）的子选区会被视作同一子选区，若二者任一不满足则分别处理。再次左键标签栏可收回。右键标签栏可为对应子选区重命名。二级菜单右上角应有关闭按钮允许玩家关闭。esc优先关闭二级菜单。主菜单的左侧是工具栏，有三个按钮：选区工具，清除工具和导出。选中选区工具时进入选区模式，同时弹出选色器，同样为十六色。该模式下右键点击方块不是展开二级菜单，而是新建子选区。子选区的创建逻辑同主选区，应同样具有范围预览。选中删除工具时右键子选区可将其删除。若二者均未选中则回到备注模式。按下导出按钮会弹出菜单，可以选择导出至便携图解、导出至ess文件、导出至PNG图像。主菜单的下方是键位介绍，介绍了上述所讲功能对应的键位。主菜单的顶栏展示当前主选区的编号，右键同样可以重命名。选区的名字也应实时保存。图解的GUI风格应是米色图纸风格，类似机械动力航空学中的结构图解（链接见上）。
-	注：渲染时应以方块的面为单位渲染，若一个面紧邻着另一个面，该面叫做内部面；反之则叫裸露面。内部面应不被渲染以减少性能损失。具有裸露面的方块叫做外层方块，6个面均在内部的方块叫做内层方块。不完整方块的不完整面紧邻的面仍被视作裸露面。不完整面本身也被视作裸露面。当按下"-"键时，外层方块的外部面变为半透明，外层方块本身不再被判定（无法悬停、右键），从而显露出内部的方块。原先次外层的方块现在变为外层方块，其裸露面应被渲染。继续按下"-"键会重复该操作，直到显露出最内层的方块。"="键会进行反向操作。这就是洋葱层级。注意：当次外层的方块也被隐藏时，它原先因最外层方块隐藏而显露出的裸露面应重新被判定为内部面，从而保证只有最外层方块的裸露面被渲染为半透明。也可以视为显性方块与隐性方块的面判定互不干扰。不透明程度应可以在配置文件中调整。
-	2.导出
-	选区信息可以导出。导出到便携图解时，玩家会被给予一个名为"（）的便携图解"的便携图解物品（其中括号内是源选区名字或编号），图标带有附魔光效，右键可打开GUI，功能与结构图解一致。导出后该主选区的全部信息连带其包含所有方块的状态将全部复制到便携图解的数据中，同时便携图解不应再与源选区产生任何联系，所有数据都应独立保存。便携图解同样具有备注修改、导出功能，但不能导入。导出到ess文件时，上述信息不是转移到便携图解，而是保存在本地文件中，并存放为"游戏文件夹\expstrsch\()-YYYY-MM-DD_hh:mm:ss.ess"，其中括号内为源选区名字或编号，后面是导出时间，.ess是后缀名。导出到PNG图像时，源选区3D模型的等轴投影将被保存为PNG图像，有三种模式：solid/noted/onion。模式可在配置文件中由玩家更改。solid模式下，整个3D模型被正常渲染，没有半透明方块。noted模式下，只有具有备注和涂鸦（不包括内容物）的方块不透明，其余方块均变为半透明（注意仍然只有最外层方块的裸露面是半透明，其余是隐藏的）。onion模式下，只有最内层方块不透明，其余方块半透明。注意！在该模式下次外层的裸露面不会被重新隐藏，也就是每层方块的裸露面均会渲染为半透明以展示出层级效果。3D模型应位于图片的几何中心，其中每个具有备注、涂鸦或内容物的方块会从其几何中心引出一条折线，连向对应的批注框，批注框内展示该方块的完整记事本（包含涂鸦和文字）以及内容物。文字不应被缩略，内容物的显示上限是64个（可以通过配置文件调整）。若记事本和内容物同时存在，仍然是内容物显示在上面。批注框大小及尺寸自动调整，尽量减少无内容区域。图片的左上角是导出信息，以米色圆角方形打底，每行分别写着：主选区名字及编号、各个子选区的名字及编号（字体颜色与子选区的颜色一致）、导出时间（精确到秒）、导出者的玩家头像及名称。图片的右下角是本模组名称的水印。图片中所有元素应自动排列（包括每个批注框之间），原则上每个元素不应互相遮挡。图片尺寸及比例是自动的，确保没有元素被切割。PNG文件的命名规则同ess，只是后缀名不同。
-	3.导入
-	手持结构图解时（注意不是便携图解）蹲下并右键会打开GUI窗口以导入ess文件，默认路径与导出路径相同。导入后，消耗一个结构图解，获得对应的便携图解。
+# Neo Structure Mapper
+
+Neo Structure Mapper is a NeoForge mod for Minecraft 1.21.1 that lets players capture structure regions, annotate individual blocks, and export the resulting diagrams for sharing or documentation.
+
+## Features
+
+- Main selections and sub-selections created in-world with the Selection Wand.
+- Structure Diagram blocks and Portable Diagrams for viewing saved selections.
+- Interactive 3D diagram GUI with rotate, pan, zoom, layer peeling, and layered blueprint mode.
+- Per-block rich-text notes, colored text, bold and italic styling, graffiti drawing, erasing, and clear-graffiti confirmation.
+- Hover previews for notes and captured block inventories.
+- ESS export/import for portable structure data.
+- Client-side PNG export with 3D model rendering, callout boxes, rich notes, graffiti, inventory contents, exporter info, and configurable annotation visibility.
+- Internal face culling for dense structures.
+- Local world storage and portable item storage.
+
+## Requirements
+
+- Minecraft `1.21.1`
+- NeoForge `21.1.211` or compatible `21.1.x`
+- Java `21`
+
+## Build
+
+Use the Gradle wrapper:
+
+```powershell
+.\gradlew.bat build
+```
+
+To also copy the built mod jar to the project root for local testing:
+
+```powershell
+.\gradlew.bat build releaseJar
+```
+
+The root-level release jar is intentionally ignored by git.
+
+## Configuration
+
+Configuration is registered as a common NeoForge config under the `diagram` section. Notable options include:
+
+- `notePreviewCharacters`: maximum note characters shown in hover previews.
+- `contentPreviewItems`: maximum inventory item types shown in hover previews.
+- `pngContentItems`: maximum inventory item types shown in PNG annotation boxes.
+- `showPngBlockContents`: whether PNG annotation boxes include captured inventory contents.
+- `showPngAnnotations`: whether PNG exports draw annotation boxes and callout lines.
+- `pngMode`: PNG render mode, one of `OPAQUE`, `NOTED`, or `ONION`.
+- `pngViewMode`: fixed isometric or current GUI camera.
+- `peeledLayerTransparency`: alpha for peeled or transparent layers.
+- `layerModeGap` and `layerModeFocusShift`: layered blueprint spacing controls.
+
+## Controls
+
+- Left-drag the main model to rotate.
+- Middle-drag the main model to pan.
+- Mouse wheel over the model to zoom.
+- `-` and `=` peel layers or focus Y layers in layered blueprint mode.
+- Right-click a block in the diagram to open its note panel.
+- `Esc` closes the active note panel first.
+
+## Exported Files
+
+ESS and PNG exports are written to the Minecraft game directory under `expstrsch/`.
+
+## License
+
+MIT. See `LICENSE` for details.
