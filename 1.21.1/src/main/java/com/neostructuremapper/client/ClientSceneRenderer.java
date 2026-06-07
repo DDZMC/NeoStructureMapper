@@ -29,6 +29,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ColorResolver;
@@ -507,10 +508,31 @@ public final class ClientSceneRenderer {
     }
 
     private static RenderType blockEntityRenderType(RenderType renderType, boolean translucent) {
-        if (!RenderType.chunkBufferLayers().contains(renderType)) {
-            return renderType;
+        if (!translucent) {
+            if (!RenderType.chunkBufferLayers().contains(renderType)) {
+                return renderType;
+            }
+            return RenderTypeHelper.getEntityRenderType(renderType, true);
         }
-        return translucent ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(renderType, true);
+        if (RenderType.chunkBufferLayers().contains(renderType)) {
+            return GUI_BLOCK_TRANSLUCENT;
+        }
+        ResourceLocation texture = renderTypeTexture(renderType);
+        return texture == null ? renderType : RenderType.entityTranslucent(texture, false);
+    }
+
+    private static ResourceLocation renderTypeTexture(RenderType renderType) {
+        String text = renderType.toString();
+        int start = text.indexOf("Optional[");
+        if (start < 0) {
+            return null;
+        }
+        start += "Optional[".length();
+        int end = text.indexOf(']', start);
+        if (end <= start) {
+            return null;
+        }
+        return ResourceLocation.tryParse(text.substring(start, end));
     }
 
     private static boolean shouldRenderBlockEntityPreview(SceneBlock block) {

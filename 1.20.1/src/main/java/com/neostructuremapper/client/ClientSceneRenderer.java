@@ -30,6 +30,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ColorResolver;
@@ -175,6 +176,31 @@ public final class ClientSceneRenderer {
                 return GUI_ITEM_CUTOUT;
             }
             return renderType;
+        }
+
+        private static final Map<ResourceLocation, RenderType> ENTITY_TRANSLUCENT = new LinkedHashMap<>();
+
+        private static RenderType guiEntityTranslucent(ResourceLocation texture) {
+            return ENTITY_TRANSLUCENT.computeIfAbsent(texture, GuiRenderTypes::createEntityTranslucent);
+        }
+
+        private static RenderType createEntityTranslucent(ResourceLocation texture) {
+            return RenderType.create(
+                    "neostructuremapper_gui_entity_translucent",
+                    DefaultVertexFormat.NEW_ENTITY,
+                    VertexFormat.Mode.QUADS,
+                    256,
+                    true,
+                    true,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_SHADER)
+                            .setTextureState(new TextureStateShard(texture, false, false))
+                            .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                            .setCullState(NO_CULL)
+                            .setLightmapState(LIGHTMAP)
+                            .setOverlayState(OVERLAY)
+                            .setOutputState(ACTIVE_TARGET)
+                            .createCompositeState(true));
         }
 
         private static RenderType overlayQuads() {
@@ -628,10 +654,31 @@ public final class ClientSceneRenderer {
     }
 
     private static RenderType blockEntityRenderType(RenderType renderType, boolean translucent) {
-        if (!RenderType.chunkBufferLayers().contains(renderType)) {
-            return renderType;
+        if (!translucent) {
+            if (!RenderType.chunkBufferLayers().contains(renderType)) {
+                return renderType;
+            }
+            return guiBlockRenderType(renderType, false);
         }
-        return guiBlockRenderType(renderType, translucent);
+        if (RenderType.chunkBufferLayers().contains(renderType)) {
+            return GUI_BLOCK_TRANSLUCENT;
+        }
+        ResourceLocation texture = renderTypeTexture(renderType);
+        return texture == null ? renderType : GuiRenderTypes.guiEntityTranslucent(texture);
+    }
+
+    private static ResourceLocation renderTypeTexture(RenderType renderType) {
+        String text = renderType.toString();
+        int start = text.indexOf("Optional[");
+        if (start < 0) {
+            return null;
+        }
+        start += "Optional[".length();
+        int end = text.indexOf(']', start);
+        if (end <= start) {
+            return null;
+        }
+        return ResourceLocation.tryParse(text.substring(start, end));
     }
 
     private static RenderType guiBlockRenderType(RenderType chunkRenderType, boolean translucent) {
