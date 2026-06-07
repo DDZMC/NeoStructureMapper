@@ -1,8 +1,10 @@
 package com.neostructuremapper.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.data.MainSelection;
@@ -47,10 +49,49 @@ public final class ClientSceneRenderer {
     private static boolean nonVisualizationLevelUnavailable;
     private static Level cachedNonVisualizationSource;
     private static Level cachedNonVisualizationLevel;
-    private static final RenderType GUI_BLOCK_TRANSLUCENT = RenderType.translucent();
-    private static final RenderType GUI_OVERLAY_QUADS = RenderType.guiOverlay();
+    private static final RenderType GUI_BLOCK_TRANSLUCENT = GuiRenderTypes.blockTranslucent();
+    private static final RenderType GUI_OVERLAY_QUADS = GuiRenderTypes.overlayQuads();
 
     private ClientSceneRenderer() {
+    }
+
+    private abstract static class GuiRenderTypes extends RenderType {
+        private GuiRenderTypes(String name, VertexFormat format, VertexFormat.Mode mode, int bufferSize, boolean affectsCrumbling, boolean sortOnUpload, Runnable setupState, Runnable clearState) {
+            super(name, format, mode, bufferSize, affectsCrumbling, sortOnUpload, setupState, clearState);
+        }
+
+        private static RenderType blockTranslucent() {
+            return RenderType.create(
+                    "neostructuremapper_gui_block_translucent",
+                    DefaultVertexFormat.BLOCK,
+                    VertexFormat.Mode.QUADS,
+                    786432,
+                    true,
+                    true,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_TRANSLUCENT_SHADER)
+                            .setTextureState(BLOCK_SHEET)
+                            .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                            .setLightmapState(LIGHTMAP)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .createCompositeState(true));
+        }
+
+        private static RenderType overlayQuads() {
+            return RenderType.create(
+                    "neostructuremapper_gui_overlay_quads",
+                    DefaultVertexFormat.POSITION_COLOR,
+                    VertexFormat.Mode.QUADS,
+                    4096,
+                    false,
+                    true,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(POSITION_COLOR_SHADER)
+                            .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                            .setCullState(NO_CULL)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .createCompositeState(false));
+        }
     }
 
     public static List<SceneBlock> collect(MainSelection source, SelectionDatabase context, boolean portable) {

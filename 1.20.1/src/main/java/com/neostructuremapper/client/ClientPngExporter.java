@@ -2,6 +2,7 @@ package com.neostructuremapper.client;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -109,8 +110,10 @@ public final class ClientPngExporter {
             RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0.0F, width, height, 0.0F, 1000.0F, farPlane), VertexSorting.ORTHOGRAPHIC_Z);
             modelView.pushPose();
             modelViewPushed = true;
+            modelView.setIdentity();
             modelView.translate(0.0F, 0.0F, 10000.0F - farPlane);
             RenderSystem.applyModelViewMatrix();
+            Lighting.setupFor3DItems();
             RenderSystem.viewport(0, 0, width, height);
             GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
             drawBlueprintBackground(graphics, width, height, layerMode);
