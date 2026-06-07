@@ -120,7 +120,7 @@ public final class ClientPngExporter {
             drawExportInfo(graphics, selection, modelX, 24, layerMode);
             drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers, layerMode);
             drawCallouts(graphics, selection, blocks, bounds, calloutLayout, modelX, modelY, modelW, modelH, exportYaw, exportPitch, layerMode);
-            drawScaledString(graphics, NeoStructureMapper.MOD_NAME, width - scaledStringWidth(minecraft, NeoStructureMapper.MOD_NAME) - 34, height - 44, 0x99614A2A);
+            drawScaledString(graphics, NeoStructureMapper.MOD_NAME, width - scaledStringWidth(minecraft, NeoStructureMapper.MOD_NAME) - 34, height - 44, watermarkColor(layerMode));
             graphics.flush();
             try (NativeImage image = Screenshot.takeScreenshot(target)) {
                 image.writeToFile(path);
@@ -149,6 +149,34 @@ public final class ClientPngExporter {
         for (int y = 0; y < height; y += 24) {
             guiHLine(graphics, 0, width, y, gridColor);
         }
+    }
+
+    private static int panelFill(boolean layerMode) {
+        return layerMode ? 0xEEE7F4FF : 0xEEF6E8C4;
+    }
+
+    private static int calloutFill(boolean layerMode) {
+        return layerMode ? 0xEEF4FAFF : 0xEEF8EDCF;
+    }
+
+    private static int outlineColor(boolean layerMode) {
+        return layerMode ? 0xFF3D6F99 : 0xFF7B5A2E;
+    }
+
+    private static int textColor(boolean layerMode) {
+        return layerMode ? 0xFF173A56 : 0xFF4C3218;
+    }
+
+    private static int connectorColor(boolean layerMode) {
+        return layerMode ? 0xFF3D6F99 : 0xFF6B4A24;
+    }
+
+    private static int separatorColor(boolean layerMode) {
+        return layerMode ? 0xFF6EA4C8 : 0xFF9B7540;
+    }
+
+    private static int watermarkColor(boolean layerMode) {
+        return layerMode ? 0x99426D8D : 0x99614A2A;
     }
 
     private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int peeledLayers, boolean layerMode) {
@@ -188,17 +216,17 @@ public final class ClientPngExporter {
     private static void drawExportInfo(GuiGraphics graphics, MainSelection selection, int x, int y, boolean layerMode) {
         Minecraft minecraft = Minecraft.getInstance();
         int height = exportInfoHeight(selection);
-        guiFill(graphics, x, y, x + INFO_WIDTH, y + height, 0xEEF6E8C4);
-        guiOutline(graphics, x, y, INFO_WIDTH, height, 0xFF7B5A2E);
-        drawScaledString(graphics, tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id), x + INFO_MARGIN, y + 18, 0xFF4C3218);
+        guiFill(graphics, x, y, x + INFO_WIDTH, y + height, panelFill(layerMode));
+        guiOutline(graphics, x, y, INFO_WIDTH, height, outlineColor(layerMode));
+        drawScaledString(graphics, tr("gui.neostructuremapper.title_with_id", selection.displayComponent(), selection.id), x + INFO_MARGIN, y + 18, textColor(layerMode));
         int lineY = y + 18 + TEXT_LINE_STEP;
         for (SubSelection subSelection : selection.subSelections) {
             drawScaledString(graphics, tr("gui.neostructuremapper.title_with_id", subSelection.displayComponent(), subSelection.id), x + INFO_MARGIN, lineY, subSelection.colorArgb);
             lineY += TEXT_LINE_STEP;
         }
-        drawScaledString(graphics, tr("png.neostructuremapper.export_mode", exportModeName(layerMode)), x + INFO_MARGIN, lineY, 0xFF4C3218);
+        drawScaledString(graphics, tr("png.neostructuremapper.export_mode", exportModeName(layerMode)), x + INFO_MARGIN, lineY, textColor(layerMode));
         lineY += TEXT_LINE_STEP;
-        drawScaledString(graphics, tr("png.neostructuremapper.export_time", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))), x + INFO_MARGIN, lineY, 0xFF4C3218);
+        drawScaledString(graphics, tr("png.neostructuremapper.export_time", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))), x + INFO_MARGIN, lineY, textColor(layerMode));
         lineY += TEXT_LINE_STEP;
         if (minecraft.player != null) {
             String label = tr("png.neostructuremapper.exporter_label");
@@ -206,9 +234,9 @@ public final class ClientPngExporter {
             int labelX = x + INFO_MARGIN;
             int avatarX = labelX + scaledStringWidth(minecraft, label) + 6;
             int nameX = avatarX + avatarSize + 6;
-            drawScaledString(graphics, label, labelX, lineY, 0xFF4C3218);
+            drawScaledString(graphics, label, labelX, lineY, textColor(layerMode));
             PlayerFaceRenderer.draw(graphics, minecraft.player.getSkin().texture(), avatarX, lineY, avatarSize);
-            drawScaledString(graphics, minecraft.player.getGameProfile().getName(), nameX, lineY, 0xFF4C3218);
+            drawScaledString(graphics, minecraft.player.getGameProfile().getName(), nameX, lineY, textColor(layerMode));
         }
     }
 
@@ -271,11 +299,11 @@ public final class ClientPngExporter {
             projected.put(block.sceneBlock().block().pos, block);
         }
         int rightAreaX = modelX + modelW + 40;
-        drawCalloutColumn(graphics, projected, calloutLayout.left, calloutLayout, Side.LEFT, 0, modelY, modelH);
-        drawCalloutColumn(graphics, projected, calloutLayout.right, calloutLayout, Side.RIGHT, rightAreaX, modelY, modelH);
+        drawCalloutColumn(graphics, projected, calloutLayout.left, calloutLayout, Side.LEFT, 0, modelY, modelH, layerMode);
+        drawCalloutColumn(graphics, projected, calloutLayout.right, calloutLayout, Side.RIGHT, rightAreaX, modelY, modelH, layerMode);
     }
 
-    private static void drawCalloutColumn(GuiGraphics graphics, Map<String, ClientSceneRenderer.ProjectedBlock> projected, CalloutColumn column, CalloutLayout calloutLayout, Side side, int areaX, int modelY, int modelH) {
+    private static void drawCalloutColumn(GuiGraphics graphics, Map<String, ClientSceneRenderer.ProjectedBlock> projected, CalloutColumn column, CalloutLayout calloutLayout, Side side, int areaX, int modelY, int modelH, boolean layerMode) {
         if (column.layouts.isEmpty()) {
             return;
         }
@@ -291,15 +319,15 @@ public final class ClientPngExporter {
             ClientSceneRenderer.ProjectedBlock point = projected.get(box.posKey);
             if (point != null) {
                 int edgeX = side == Side.LEFT ? boxLeft + calloutLayout.boxWidth : boxLeft;
-                drawLine(graphics, point.x(), point.y(), edgeX, y + 18, 0xFF6B4A24);
+                drawLine(graphics, point.x(), point.y(), edgeX, y + 18, connectorColor(layerMode));
             }
-            guiFill(graphics, boxLeft, y, boxLeft + calloutLayout.boxWidth, y + layout.boxHeight, 0xEEF8EDCF);
-            guiOutline(graphics, boxLeft, y, calloutLayout.boxWidth, layout.boxHeight, 0xFF7B5A2E);
+            guiFill(graphics, boxLeft, y, boxLeft + calloutLayout.boxWidth, y + layout.boxHeight, calloutFill(layerMode));
+            guiOutline(graphics, boxLeft, y, calloutLayout.boxWidth, layout.boxHeight, outlineColor(layerMode));
             int textY = y + 12;
             if (!box.inventory.isEmpty()) {
-                drawInventoryIcons(graphics, box.inventory, textLeft, textY, NSMConfig.PNG_CONTENT_ITEMS.get(), calloutLayout.inventoryColumns);
+                drawInventoryIcons(graphics, box.inventory, textLeft, textY, NSMConfig.PNG_CONTENT_ITEMS.get(), calloutLayout.inventoryColumns, layerMode);
                 textY += layout.inventoryRows + 2;
-                guiHLine(graphics, textLeft, textLeft + calloutLayout.contentWidth, textY, 0xFF9B7540);
+                guiHLine(graphics, textLeft, textLeft + calloutLayout.contentWidth, textY, separatorColor(layerMode));
                 textY += 8;
             }
             if (annotation != null && noteLayout.areaHeight > 0) {
@@ -530,12 +558,13 @@ public final class ClientPngExporter {
         }
     }
 
-    private static void drawInventoryIcons(GuiGraphics graphics, List<InventoryEntry> inventory, int x, int y, int limit, int columns) {
+    private static void drawInventoryIcons(GuiGraphics graphics, List<InventoryEntry> inventory, int x, int y, int limit, int columns, boolean layerMode) {
         Minecraft minecraft = Minecraft.getInstance();
         int drawn = 0;
+        int countColor = layerMode ? textColor(layerMode) : 0xFF2F2213;
         for (InventoryEntry entry : inventory) {
             if (drawn >= limit) {
-                graphics.drawString(minecraft.font, "…", x + (drawn % columns) * CALLOUT_INVENTORY_SLOT_STEP, y + (drawn / columns) * 22 + 5, 0xFF2F2213, false);
+                graphics.drawString(minecraft.font, "…", x + (drawn % columns) * CALLOUT_INVENTORY_SLOT_STEP, y + (drawn / columns) * 22 + 5, countColor, false);
                 return;
             }
             ItemStack stack = entry.toStack();
@@ -543,7 +572,7 @@ public final class ClientPngExporter {
                 int iconX = x + (drawn % columns) * CALLOUT_INVENTORY_SLOT_STEP;
                 int iconY = y + (drawn / columns) * 22;
                 graphics.renderItem(stack, iconX, iconY);
-                graphics.drawString(minecraft.font, "x" + entry.count(), iconX + 17, iconY + 6, 0xFF2F2213, false);
+                graphics.drawString(minecraft.font, "x" + entry.count(), iconX + 17, iconY + 6, countColor, false);
                 drawn++;
             }
         }

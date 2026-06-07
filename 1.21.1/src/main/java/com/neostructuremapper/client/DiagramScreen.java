@@ -34,7 +34,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public final class DiagramScreen extends Screen {
-    private static final float GUI_SCALE = 0.70710677F;
+    private static final float GUI_SCALE = 0.6F;
     private static final int NOTE_CANVAS_RESOLUTION = 2;
     private static final int NOTE_CANVAS_LOGICAL_WIDTH = 255;
     private static final int NOTE_CANVAS_LOGICAL_HEIGHT = 284;
@@ -479,6 +479,18 @@ public final class DiagramScreen extends Screen {
         return layerMode ? 0xFF173A56 : 0xFF4C3218;
     }
 
+    private int mutedTextColor() {
+        return layerMode ? 0xFF426D8D : 0xFF6B5533;
+    }
+
+    private int separatorColor() {
+        return layerMode ? 0xFF6EA4C8 : 0xFF9B7540;
+    }
+
+    private int notePaperFill() {
+        return layerMode ? 0xFFF7FCFF : 0xFFFFFAEF;
+    }
+
     private int buttonFill(boolean selected) {
         if (selected) {
             return layerMode ? 0xFFA8D7FF : 0xFFFFD37A;
@@ -696,11 +708,11 @@ public final class DiagramScreen extends Screen {
         int h = Math.max(22, textH + 12);
         int x = modelX + (modelW - w) / 2;
         int y = modelY + 12;
-        int fill = noticeError ? 0xF8E7B6A3 : 0xF8D9E8B2;
-        int border = noticeError ? 0xFF8E2E1D : 0xFF4E7A2C;
+        int fill = noticeError ? 0xF8E7B6A3 : (layerMode ? 0xF8D2E8F8 : 0xF8D9E8B2);
+        int border = noticeError ? 0xFF8E2E1D : (layerMode ? outlineColor() : 0xFF4E7A2C);
         graphics.fill(x, y, x + w, y + h, fill);
         graphics.renderOutline(x, y, w, h, border);
-        graphics.drawWordWrap(font, notice, x + 10, y + 7, wrapW, 0xFF2F2213);
+        graphics.drawWordWrap(font, notice, x + 10, y + 7, wrapW, noticeError ? 0xFF2F2213 : textColor());
         noticeTicks--;
         if (noticeTicks <= 0) {
             notice = null;
@@ -708,19 +720,19 @@ public final class DiagramScreen extends Screen {
     }
 
     private void drawSidePanel(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.fill(sideX, sideY, sideX + sideW, sideY + sideH, 0xF8F4E3C6);
-        graphics.renderOutline(sideX, sideY, sideW, sideH, 0xFF7B5A2E);
-        graphics.drawString(font, tr("gui.neostructuremapper.note"), sideX + 12, sideY + 12, 0xFF4C3218, false);
-        graphics.fill(sideX + sideW - 24, sideY + 6, sideX + sideW - 8, sideY + 22, 0xFFE7B6A3);
-        graphics.drawCenteredString(font, "X", sideX + sideW - 16, sideY + 10, 0xFF3C1812);
+        graphics.fill(sideX, sideY, sideX + sideW, sideY + sideH, panelFill());
+        graphics.renderOutline(sideX, sideY, sideW, sideH, outlineColor());
+        graphics.drawString(font, tr("gui.neostructuremapper.note"), sideX + 12, sideY + 12, textColor(), false);
+        graphics.fill(sideX + sideW - 24, sideY + 6, sideX + sideW - 8, sideY + 22, layerMode ? buttonFill(true) : 0xFFE7B6A3);
+        graphics.drawCenteredString(font, "X", sideX + sideW - 16, sideY + 10, layerMode ? textColor() : 0xFF3C1812);
         drawNoteEditor(graphics);
         drawColorAndBrushBar(graphics);
         drawSubTags(graphics);
     }
 
     private void drawNoteEditor(GuiGraphics graphics) {
-        graphics.fill(noteX, noteY, noteX + noteW, noteY + noteH, 0xFFFFFAEF);
-        graphics.renderOutline(noteX, noteY, noteW, noteH, 0xFF9B7540);
+        graphics.fill(noteX, noteY, noteX + noteW, noteY + noteH, notePaperFill());
+        graphics.renderOutline(noteX, noteY, noteW, noteH, separatorColor());
         float logicalScale = noteLogicalScale();
         graphics.pose().pushPose();
         graphics.pose().translate(noteX, noteY, 0.0F);
@@ -769,36 +781,36 @@ public final class DiagramScreen extends Screen {
         drawMiniIconButton(graphics, x, by + 64, 34, 16, Icon.ERASER, drawTool == Tool.ERASER);
         drawClearGraffitiButton(graphics, x, clearGraffitiButtonY());
         if (showBrushSlider()) {
-            graphics.drawString(font, tr("gui.neostructuremapper.brush_size", brushSizeLabel()), x - 2, by + 104, 0xFF4C3218, false);
+            graphics.drawString(font, tr("gui.neostructuremapper.brush_size", brushSizeLabel()), x - 2, by + 104, textColor(), false);
             int sx = brushSliderX();
             int sy = brushSliderY();
             int sw = brushSliderW();
-            graphics.fill(sx, sy + 7, sx + sw, sy + 10, 0xFF9B7540);
+            graphics.fill(sx, sy + 7, sx + sw, sy + 10, separatorColor());
             int knobX = sx + Math.round((brushSize - BRUSH_MIN_SIZE) / (BRUSH_MAX_SIZE - BRUSH_MIN_SIZE) * sw);
-            graphics.fill(knobX - 3, sy + 3, knobX + 4, sy + 14, 0xFFFFD37A);
-            graphics.renderOutline(knobX - 3, sy + 3, 7, 11, 0xFF7B5A2E);
+            graphics.fill(knobX - 3, sy + 3, knobX + 4, sy + 14, buttonFill(true));
+            graphics.renderOutline(knobX - 3, sy + 3, 7, 11, outlineColor());
         }
     }
 
     private void drawMiniButton(GuiGraphics graphics, int x, int y, int w, int h, String label, boolean selected) {
-        graphics.fill(x, y, x + w, y + h, selected ? 0xFFFFD37A : 0xFFE7D2A7);
-        graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
-        graphics.drawCenteredString(font, label, x + w / 2, y + 5, 0xFF3C2814);
+        graphics.fill(x, y, x + w, y + h, buttonFill(selected));
+        graphics.renderOutline(x, y, w, h, outlineColor());
+        graphics.drawCenteredString(font, label, x + w / 2, y + 5, layerMode ? textColor() : 0xFF3C2814);
     }
 
     private void drawMiniIconButton(GuiGraphics graphics, int x, int y, int w, int h, Icon icon, boolean selected) {
-        graphics.fill(x, y, x + w, y + h, selected ? 0xFFFFD37A : 0xFFE7D2A7);
-        graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
-        drawIcon(graphics, icon, x + 8, y, 18, 16, 0xFF3C2814);
+        graphics.fill(x, y, x + w, y + h, buttonFill(selected));
+        graphics.renderOutline(x, y, w, h, outlineColor());
+        drawIcon(graphics, icon, x + 8, y, 18, 16, layerMode ? textColor() : 0xFF3C2814);
     }
 
     private void drawClearGraffitiButton(GuiGraphics graphics, int x, int y) {
-        int fill = clearGraffitiConfirm ? 0xFFE85845 : 0xFFE7D2A7;
-        int border = clearGraffitiConfirm ? 0xFF8E2E1D : 0xFF7B5A2E;
+        int fill = clearGraffitiConfirm ? 0xFFE85845 : buttonFill(false);
+        int border = clearGraffitiConfirm ? 0xFF8E2E1D : outlineColor();
         String label = tr(clearGraffitiConfirm ? "gui.neostructuremapper.clear_graffiti_confirm" : "gui.neostructuremapper.clear_graffiti");
         graphics.fill(x, y, x + 34, y + 16, fill);
         graphics.renderOutline(x, y, 34, 16, border);
-        graphics.drawCenteredString(font, label, x + 17, y + 5, 0xFF3C2814);
+        graphics.drawCenteredString(font, label, x + 17, y + 5, clearGraffitiConfirm ? 0xFF3C2814 : (layerMode ? textColor() : 0xFF3C2814));
     }
 
     private int sideColorBaseX() {
@@ -826,11 +838,11 @@ public final class DiagramScreen extends Screen {
         int y = subTagsY();
         int viewportW = subTagsViewportW();
         int viewportH = subTagsViewportH();
-        graphics.drawString(font, tr("gui.neostructuremapper.sub_tags"), x, y - 12, 0xFF4C3218, false);
+        graphics.drawString(font, tr("gui.neostructuremapper.sub_tags"), x, y - 12, textColor(), false);
         MainSelection owner = ownerFor(activeBlock);
         List<SubSelection> tags = SelectionAlgorithms.subSelectionsAt(owner, activeBlock);
         if (tags.isEmpty()) {
-            graphics.drawString(font, tr("gui.neostructuremapper.no_sub_tags"), x, y + 4, 0xFF6B5533, false);
+            graphics.drawString(font, tr("gui.neostructuremapper.no_sub_tags"), x, y + 4, mutedTextColor(), false);
             return;
         }
         subTagScroll = clampSubTagScroll(subTagScroll);
@@ -909,8 +921,8 @@ public final class DiagramScreen extends Screen {
         int maxScroll = contentH - viewportH;
         int thumbH = Math.max(18, viewportH * viewportH / contentH);
         int thumbY = y + Math.round((trackH - thumbH) * (subTagScroll / (float) maxScroll));
-        graphics.fill(trackX, y, trackX + 5, y + trackH, 0x557B5A2E);
-        graphics.fill(trackX, thumbY, trackX + 5, thumbY + thumbH, 0xFF7B5A2E);
+        graphics.fill(trackX, y, trackX + 5, y + trackH, layerMode ? 0x553D6F99 : 0x557B5A2E);
+        graphics.fill(trackX, thumbY, trackX + 5, thumbY + thumbH, outlineColor());
     }
 
     private void enableUiScissor(GuiGraphics graphics, int minX, int minY, int maxX, int maxY) {
@@ -943,7 +955,7 @@ public final class DiagramScreen extends Screen {
 
     private void drawSubModel(GuiGraphics graphics, MainSelection owner, SubSelection subSelection, int x, int y, int w, int h) {
         graphics.fill(x, y, x + w, y + h, 0x66FFFFFF);
-        graphics.renderOutline(x, y, w, h, 0xFF7B5A2E);
+        graphics.renderOutline(x, y, w, h, outlineColor());
         List<SubSelection> connected = connectedSubSelections(owner, subSelection);
         SelectionBounds renderBounds = unionBounds(connected);
         List<ClientSceneRenderer.SceneBlock> blocks = new ArrayList<>();
@@ -1017,19 +1029,19 @@ public final class DiagramScreen extends Screen {
         graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 900.0F);
-        graphics.fill(x, y, x + tooltipW, y + tooltipH, 0xF8F4E3C6);
-        graphics.renderOutline(x, y, tooltipW, tooltipH, 0xFF7B5A2E);
+        graphics.fill(x, y, x + tooltipW, y + tooltipH, panelFill());
+        graphics.renderOutline(x, y, tooltipW, tooltipH, outlineColor());
         int lineY = y + 7;
         if (hasInventory) {
             drawInventoryIcons(graphics, sceneBlock.block().inventory, x + 8, lineY, NSMConfig.CONTENT_PREVIEW_ITEMS.get());
             lineY += 22;
         }
         if (hasInventory && hasNote) {
-            graphics.hLine(x + 8, x + tooltipW - 8, lineY, 0xFF9B7540);
+            graphics.hLine(x + 8, x + tooltipW - 8, lineY, separatorColor());
             lineY += 6;
         }
         if (hasNote) {
-            graphics.drawWordWrap(font, annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS.get(), true), x + 8, lineY, tooltipW - 16, 0xFF2F2213);
+            graphics.drawWordWrap(font, annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS.get(), true), x + 8, lineY, tooltipW - 16, layerMode ? textColor() : 0xFF2F2213);
         }
         graphics.pose().popPose();
         graphics.flush();
@@ -1052,7 +1064,7 @@ public final class DiagramScreen extends Screen {
         graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 920.0F);
-        graphics.fill(x, y, x + tooltipW, y + tooltipH, 0xF8F4E3C6);
+        graphics.fill(x, y, x + tooltipW, y + tooltipH, panelFill());
         graphics.renderOutline(x, y, tooltipW, tooltipH, outlineColor());
         graphics.drawString(font, tooltip, x + 6, y + 5, textColor(), false);
         graphics.pose().popPose();
@@ -1136,16 +1148,17 @@ public final class DiagramScreen extends Screen {
 
     private void drawInventoryIcons(GuiGraphics graphics, List<InventoryEntry> inventory, int x, int y, int limit) {
         int drawn = 0;
+        int countColor = layerMode ? textColor() : 0xFF2F2213;
         for (InventoryEntry entry : inventory) {
             if (drawn >= limit) {
-                graphics.drawString(font, "…", x + drawn * 38, y + 5, 0xFF2F2213, false);
+                graphics.drawString(font, "…", x + drawn * 38, y + 5, countColor, false);
                 return;
             }
             ItemStack stack = entry.toStack();
             if (!stack.isEmpty()) {
                 int iconX = x + drawn * 38;
                 graphics.renderItem(stack, iconX, y);
-                graphics.drawString(font, "x" + entry.count(), iconX + 17, y + 6, 0xFF2F2213, false);
+                graphics.drawString(font, "x" + entry.count(), iconX + 17, y + 6, countColor, false);
                 drawn++;
             }
         }

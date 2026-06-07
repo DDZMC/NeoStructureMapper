@@ -635,7 +635,7 @@ public final class ClientSceneRenderer {
             return GUI_BLOCK_TRANSLUCENT;
         }
         if (!pngActive()) {
-            return RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
+            return RenderTypeHelper.getEntityRenderType(chunkRenderType, true);
         }
         return GUI_BLOCK_CUTOUT;
     }

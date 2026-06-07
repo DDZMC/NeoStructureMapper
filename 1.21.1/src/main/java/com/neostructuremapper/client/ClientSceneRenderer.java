@@ -461,7 +461,7 @@ public final class ClientSceneRenderer {
         if (state.getRenderShape() == RenderShape.MODEL) {
             var model = dispatcher.getBlockModel(state);
             for (RenderType chunkRenderType : model.getRenderTypes(state, RandomSource.create(42L), ModelData.EMPTY)) {
-                RenderType bufferType = alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
+                RenderType bufferType = alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(chunkRenderType, true);
                 VertexConsumer consumer = graphics.bufferSource().getBuffer(bufferType);
                 if (alpha < 0.999F) {
                     consumer = new AlphaVertexConsumer(consumer, Math.round(alpha * 255.0F));
@@ -506,7 +506,7 @@ public final class ClientSceneRenderer {
         if (!RenderType.chunkBufferLayers().contains(renderType)) {
             return renderType;
         }
-        return translucent ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(renderType, false);
+        return translucent ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(renderType, true);
     }
 
     private static boolean shouldRenderBlockEntityPreview(SceneBlock block) {
