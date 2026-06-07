@@ -13,14 +13,14 @@ NeoForge 1.20.1 structure selection, annotation, import and export toolkit.
 
 [[dependencies.${mod_id}]]
 modId="${loader_dependency_id}"
-type="required"
+mandatory=true
 versionRange="${loader_dependency_version_range}"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="minecraft"
-type="required"
+mandatory=true
 versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
