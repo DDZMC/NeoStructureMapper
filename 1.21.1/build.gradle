@@ -111,12 +111,17 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-tasks.register('releaseJar', Copy) {
-    doNotTrackState('Copies the finished mod jar into the project root.')
+tasks.register('releaseJar') {
+    def releaseFile = project.layout.projectDirectory.file("../${archives_name}-${minecraft_version}-${mod_version}.jar")
+    outputs.file(releaseFile)
     dependsOn tasks.jar
-    from tasks.jar.archiveFile
-    into project.projectDir
-    rename { "${archives_name}-${mod_version}.jar" }
+    doLast {
+        copy {
+            from tasks.jar.archiveFile
+            into project.projectDir.parentFile
+            rename { "${archives_name}-${minecraft_version}-${mod_version}.jar" }
+        }
+    }
 }
 
 publishing {

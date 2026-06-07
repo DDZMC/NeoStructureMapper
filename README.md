@@ -1,6 +1,6 @@
 # Neo Structure Mapper
 
-Neo Structure Mapper is a NeoForge mod for Minecraft 1.21.1 that lets players capture structure regions, annotate individual blocks, and export the resulting diagrams for sharing or documentation.
+Neo Structure Mapper is a NeoForge mod for Minecraft 1.20.1 and 1.21.1 that lets players capture structure regions, annotate individual blocks, and export the resulting diagrams for sharing or documentation.
 
 ## Features
 
@@ -16,32 +16,40 @@ Neo Structure Mapper is a NeoForge mod for Minecraft 1.21.1 that lets players ca
 
 ## Requirements
 
-- Minecraft `1.21.1`
-- NeoForge `21.1.211` or compatible `21.1.x`
-- Java `21`
+- Minecraft `1.20.1` with NeoForge `47.1.106` or compatible `47.1.x`, Java `17`.
+- Minecraft `1.21.1` with NeoForge `21.1.211` or compatible `21.1.x`, Java `21`.
 
 ## Repository Layout
 
-- `1.21.1/`: current NeoForge 1.21.1 implementation.
-- `1.20.1/`: reserved for the upcoming 1.20.1 port.
+- `1.20.1/`: NeoForge 1.20.1 implementation.
+- `1.21.1/`: NeoForge 1.21.1 implementation.
 
 ## Build
 
-Use the Gradle wrapper in the target version directory:
+Build each supported version from its version directory:
+
+```powershell
+cd 1.20.1
+.\gradlew.bat build releaseJar
+cd ..\1.21.1
+.\gradlew.bat build releaseJar
+```
+
+The `releaseJar` task copies versioned jars into the repository root:
+
+```text
+NeoStructureMapper-1.20.1-1.0.0.jar
+NeoStructureMapper-1.21.1-1.0.0.jar
+```
+
+To build only one version, use the Gradle wrapper in the target version directory:
 
 ```powershell
 cd 1.21.1
 .\gradlew.bat build
 ```
 
-To also copy the built mod jar to the version directory root for local testing:
-
-```powershell
-cd 1.21.1
-.\gradlew.bat build releaseJar
-```
-
-The generated release jar is intentionally ignored by git.
+Generated release jars are intentionally ignored by git.
 
 ## Configuration
 
