@@ -121,6 +121,7 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.register('releaseJar') {
     def releaseFile = project.layout.projectDirectory.file("../${archives_name}-${minecraft_version}-${mod_version}.jar")
+    inputs.file(tasks.jar.archiveFile)
     outputs.file(releaseFile)
     dependsOn tasks.jar
     if (tasks.findByName('reobfJar') != null) {
