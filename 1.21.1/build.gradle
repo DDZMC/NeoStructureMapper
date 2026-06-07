@@ -23,7 +23,7 @@ sourceSets.main.resources {
 repositories {
     maven {
         name = 'Local seeded Maven'
-        url = uri('local-maven')
+        url = uri('../local-maven')
     }
     maven {
         name = 'SJTUG BMCLAPI NeoForge Mirror'

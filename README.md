@@ -20,21 +20,28 @@ Neo Structure Mapper is a NeoForge mod for Minecraft 1.21.1 that lets players ca
 - NeoForge `21.1.211` or compatible `21.1.x`
 - Java `21`
 
+## Repository Layout
+
+- `1.21.1/`: current NeoForge 1.21.1 implementation.
+- `1.20.1/`: reserved for the upcoming 1.20.1 port.
+
 ## Build
 
-Use the Gradle wrapper:
+Use the Gradle wrapper in the target version directory:
 
 ```powershell
+cd 1.21.1
 .\gradlew.bat build
 ```
 
-To also copy the built mod jar to the project root for local testing:
+To also copy the built mod jar to the version directory root for local testing:
 
 ```powershell
+cd 1.21.1
 .\gradlew.bat build releaseJar
 ```
 
-The root-level release jar is intentionally ignored by git.
+The generated release jar is intentionally ignored by git.
 
 ## Configuration
 
