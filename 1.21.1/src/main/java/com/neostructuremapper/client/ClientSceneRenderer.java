@@ -468,12 +468,16 @@ public final class ClientSceneRenderer {
                 }
                 dispatcher.renderBatched(state, pos, cullingView, pose, consumer, true, RandomSource.create(), ModelData.EMPTY, chunkRenderType);
             }
-        } else if (state.getRenderShape() != RenderShape.INVISIBLE) {
+        } else if (state.getRenderShape() != RenderShape.INVISIBLE && !renderBlockEntityPreview) {
             MultiBufferSource source = alpha < 0.999F ? renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(GUI_BLOCK_TRANSLUCENT), Math.round(alpha * 255.0F)) : graphics.bufferSource();
             dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : null);
         }
         if (renderBlockEntityPreview) {
-            renderBlockEntity(graphics, minecraft, pose, cullingView.getBlockEntity(pos), alpha);
+            BlockEntity blockEntity = cullingView.getBlockEntity(pos);
+            if (blockEntity == null) {
+                blockEntity = createPreviewBlockEntity(state, pos, previewBlockEntityLevel(minecraft.level));
+            }
+            renderBlockEntity(graphics, minecraft, pose, blockEntity, alpha);
         }
         pose.popPose();
     }
@@ -510,7 +514,7 @@ public final class ClientSceneRenderer {
     }
 
     private static boolean shouldRenderBlockEntityPreview(SceneBlock block) {
-        return block.block.blockId.startsWith("create:");
+        return block.block.blockState().getBlock() instanceof EntityBlock;
     }
 
     private static float projectDepth(SceneBlock block, Geometry geometry, float yaw, float pitch, float yOffset) {
