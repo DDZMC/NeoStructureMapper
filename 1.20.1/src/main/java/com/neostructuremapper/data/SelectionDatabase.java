@@ -48,7 +48,7 @@ public final class SelectionDatabase {
         SelectionDatabase view = new SelectionDatabase();
         view.nextMainId = nextMainId;
         for (MainSelection candidate : selections.values()) {
-            if (candidate.id == source.id || candidate.bounds.intersectsStrict(source.bounds)) {
+            if (candidate.id != source.id && candidate.bounds.intersectsStrict(source.bounds)) {
                 view.selections.put(candidate.id, candidate);
             }
         }

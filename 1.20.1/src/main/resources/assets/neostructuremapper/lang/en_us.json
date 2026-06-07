@@ -50,7 +50,7 @@
   "png.neostructuremapper.export_mode": "Mode: %s",
   "png.neostructuremapper.mode.opaque": "Opaque",
   "png.neostructuremapper.mode.noted": "Noted",
-  "png.neostructuremapper.mode.onion": "Onion",
+  "png.neostructuremapper.mode.onion": "Peel layers",
   "png.neostructuremapper.mode.layered": "Layered %s",
   "message.neostructuremapper.unknown_action": "Unknown diagram action: %s",
   "message.neostructuremapper.invalid_action_payload": "Invalid diagram action data",

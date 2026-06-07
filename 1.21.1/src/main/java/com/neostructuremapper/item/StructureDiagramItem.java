@@ -49,7 +49,10 @@ public final class StructureDiagramItem extends Item {
         }
         if (!level.isClientSide) {
             Direction attachedFace = context.getClickedFace();
-            level.setBlockAndUpdate(placePos, ModBlocks.STRUCTURE_DIAGRAM_BLOCK.get().defaultBlockState().setValue(StructureDiagramBlock.FACING, attachedFace));
+            boolean placed = level.setBlockAndUpdate(placePos, ModBlocks.STRUCTURE_DIAGRAM_BLOCK.get().defaultBlockState().setValue(StructureDiagramBlock.FACING, attachedFace));
+            if (!placed) {
+                return InteractionResult.FAIL;
+            }
             ItemStack stack = context.getItemInHand();
             if (player != null && !player.getAbilities().instabuild) {
                 stack.shrink(1);

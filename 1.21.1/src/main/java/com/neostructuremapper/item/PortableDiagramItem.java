@@ -30,4 +30,9 @@ public final class PortableDiagramItem extends Item {
         }
         return InteractionResultHolder.success(usedStack);
     }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return DiagramDataCodec.readPortable(stack).isPresent() || super.isFoil(stack);
+    }
 }

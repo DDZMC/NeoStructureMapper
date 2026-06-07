@@ -1,7 +1,6 @@
 package com.neostructuremapper.network;
 
 import com.neostructuremapper.NeoStructureMapper;
-import com.neostructuremapper.network.payload.DiagramActionPayload;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
@@ -24,9 +23,6 @@ public final class ClientPayloadBridge {
 
     public static void handleOpenImport(OpenImportPayload payload, IPayloadContext context) {
         handleClientPayload("handleOpenImport", OpenImportPayload.class, payload);
-    }
-
-    public static void ignoreAction(DiagramActionPayload payload, IPayloadContext context) {
     }
 
     public static void handleDiagramNotice(DiagramNoticePayload payload, IPayloadContext context) {

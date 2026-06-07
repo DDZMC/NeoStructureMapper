@@ -72,6 +72,7 @@ public final class DiagramScreen extends Screen {
     private boolean currentItalic;
     private int noteCursor;
     private BlockPos subStart;
+    private Integer subStartOwnerId;
     private Tool drawTool = Tool.TEXT;
     private float brushSize = 4.0F;
     private GraffitiStroke activeStroke;
@@ -136,7 +137,7 @@ public final class DiagramScreen extends Screen {
             needsLayout = true;
         }
         if (subStart != null && !currentSceneBounds().contains(subStart)) {
-            subStart = null;
+            clearSubStart();
         }
         if (needsLayout) {
             init();
@@ -252,7 +253,7 @@ public final class DiagramScreen extends Screen {
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && hasShiftDown() && mode == Mode.SELECT && subStart != null && inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
-            subStart = null;
+            clearSubStart();
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && inRect(mouseX, mouseY, modelX, modelY, modelW, modelH)) {
@@ -660,7 +661,7 @@ public final class DiagramScreen extends Screen {
         List<ClientSceneRenderer.SceneBlock> blocks = sceneBlocks();
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
         List<ClientSceneRenderer.BoundsOverlay> overlays = subSelectionOverlays();
-        if (mode == Mode.SELECT && subStart != null && hoveredBlock != null) {
+        if (mode == Mode.SELECT && subStart != null && hoveredBlock != null && sameSubStartOwner(ownerFor(hoveredBlock))) {
             overlays.add(new ClientSceneRenderer.BoundsOverlay(SelectionBounds.between(subStart, PositionKey.parse(hoveredBlock)), SelectionAlgorithms.dyeColor(selectedColorIndex)));
         }
         if (activeBlock != null) {
@@ -1479,15 +1480,27 @@ public final class DiagramScreen extends Screen {
 
     private void handleModelRightClick(String blockKey) {
         if (mode == Mode.SELECT) {
+            MainSelection owner = ownerFor(blockKey);
             if (subStart == null) {
                 subStart = PositionKey.parse(blockKey);
+                subStartOwnerId = owner.id;
             } else {
-                JsonObject json = baseAction(ownerFor(blockKey));
-                json.add("bounds", SelectionBounds.between(subStart, PositionKey.parse(blockKey)).toJson());
+                if (!sameSubStartOwner(owner)) {
+                    subStart = PositionKey.parse(blockKey);
+                    subStartOwnerId = owner.id;
+                    return;
+                }
+                SelectionBounds bounds = SelectionBounds.between(subStart, PositionKey.parse(blockKey));
+                if (!owner.bounds.contains(bounds)) {
+                    clearSubStart();
+                    return;
+                }
+                JsonObject json = baseAction(owner);
+                json.add("bounds", bounds.toJson());
                 json.addProperty("colorIndex", selectedColorIndex);
                 ModNetworking.sendToServer(new DiagramActionPayload("add_sub", DiagramDataCodec.GSON.toJson(json)));
-                ownerFor(blockKey).addSubSelection(SelectionBounds.between(subStart, PositionKey.parse(blockKey)), selectedColorIndex, SelectionAlgorithms.dyeColor(selectedColorIndex));
-                subStart = null;
+                owner.addSubSelection(bounds, selectedColorIndex, SelectionAlgorithms.dyeColor(selectedColorIndex));
+                clearSubStart();
             }
         } else if (mode == Mode.DELETE) {
             MainSelection owner = ownerFor(blockKey);
@@ -1748,6 +1761,15 @@ public final class DiagramScreen extends Screen {
 
     private List<ClientSceneRenderer.SceneBlock> sceneBlocks() {
         return ClientSceneRenderer.collect(selection, contextDatabase, portable);
+    }
+
+    private boolean sameSubStartOwner(MainSelection owner) {
+        return subStartOwnerId != null && subStartOwnerId == owner.id;
+    }
+
+    private void clearSubStart() {
+        subStart = null;
+        subStartOwnerId = null;
     }
 
     private List<SavedBlock> savedBlocks() {

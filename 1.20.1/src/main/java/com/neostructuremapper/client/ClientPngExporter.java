@@ -27,11 +27,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
@@ -185,8 +183,8 @@ public final class ClientPngExporter {
     private static void drawLayeredModel(GuiGraphics graphics, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, NSMConfig.PngMode mode, List<ClientSceneRenderer.BoundsOverlay> overlays) {
         float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY.get().floatValue();
         if (mode == NSMConfig.PngMode.ONION) {
-            Set<Integer> notedLayers = notedLayers(blocks);
-            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> notedLayers.contains(layerY) ? 1.0F : transparentAlpha, false, false, overlays, 0.0F, 0.0F);
+            int topLayerY = bounds.maxY();
+            ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> layerY == topLayerY ? 1.0F : transparentAlpha, false, false, overlays, 0.0F, 0.0F);
             return;
         }
         if (mode == NSMConfig.PngMode.NOTED) {
@@ -637,16 +635,6 @@ public final class ClientPngExporter {
     private static boolean hasNote(MainSelection owner, String posKey) {
         BlockAnnotation annotation = owner.annotations.get(posKey);
         return annotation != null && annotation.hasVisibleContent();
-    }
-
-    private static Set<Integer> notedLayers(List<ClientSceneRenderer.SceneBlock> blocks) {
-        Set<Integer> result = new HashSet<>();
-        for (ClientSceneRenderer.SceneBlock block : blocks) {
-            if (hasNote(block.owner(), block.block().pos)) {
-                result.add(block.block().blockPos().getY());
-            }
-        }
-        return result;
     }
 
     private static List<AnnotationBox> annotationBoxes(List<ClientSceneRenderer.SceneBlock> blocks, boolean showBlockContents) {

@@ -21,6 +21,12 @@ public record SelectionBounds(int minX, int minY, int minZ, int maxX, int maxY, 
                 && pos.getZ() >= minZ && pos.getZ() <= maxZ;
     }
 
+    public boolean contains(SelectionBounds other) {
+        return other.minX >= minX && other.maxX <= maxX
+                && other.minY >= minY && other.maxY <= maxY
+                && other.minZ >= minZ && other.maxZ <= maxZ;
+    }
+
     public boolean containsKey(String key) {
         return contains(PositionKey.parse(key));
     }

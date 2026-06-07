@@ -22,7 +22,7 @@ public record OpenImportPayload(String json) {
     public static OpenImportPayload fromFiles() {
         JsonObject root = new JsonObject();
         Path directory = SelectionStorage.exportDirectory();
-        root.addProperty("directory", directory.toString());
+        root.addProperty("directory", directory.getFileName().toString());
         JsonArray files = new JsonArray();
         try {
             Files.createDirectories(directory);

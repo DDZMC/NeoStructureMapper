@@ -16,7 +16,6 @@ import com.neostructuremapper.network.payload.DiagramActionPayload;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
-import com.neostructuremapper.network.payload.SyncSelectionsPayload;
 import com.neostructuremapper.registry.ModItems;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -62,20 +61,8 @@ public final class ServerPayloadHandler {
         }
     }
 
-    public static void ignoreSync(SyncSelectionsPayload payload, IPayloadContext context) {
-    }
-
-    public static void ignoreOpenDiagram(OpenDiagramPayload payload, IPayloadContext context) {
-    }
-
-    public static void ignoreOpenImport(OpenImportPayload payload, IPayloadContext context) {
-    }
-
-    public static void ignoreDiagramNotice(DiagramNoticePayload payload, IPayloadContext context) {
-    }
-
     private static void updateBlock(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
+        Optional<MainSelection> source = sourceSelection(player, json, false);
         if (source.isEmpty()) {
             return;
         }
@@ -89,7 +76,7 @@ public final class ServerPayloadHandler {
     }
 
     private static void renameMain(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
+        Optional<MainSelection> source = sourceSelection(player, json, false);
         if (source.isEmpty()) {
             return;
         }
@@ -99,18 +86,22 @@ public final class ServerPayloadHandler {
     }
 
     private static void addSubSelection(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
+        Optional<MainSelection> source = sourceSelection(player, json, false);
         if (source.isEmpty()) {
             return;
         }
         MainSelection selection = source.get();
         int colorIndex = json.get("colorIndex").getAsInt();
-        selection.addSubSelection(SelectionBounds.fromJson(json.getAsJsonObject("bounds")), colorIndex, SelectionAlgorithms.dyeColor(colorIndex));
+        SelectionBounds bounds = SelectionBounds.fromJson(json.getAsJsonObject("bounds"));
+        if (!selection.bounds.contains(bounds)) {
+            return;
+        }
+        selection.addSubSelection(bounds, colorIndex, SelectionAlgorithms.dyeColor(colorIndex));
         persistSource(player, json, selection, true);
     }
 
     private static void deleteSubSelection(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
+        Optional<MainSelection> source = sourceSelection(player, json, false);
         if (source.isEmpty()) {
             return;
         }
@@ -121,7 +112,7 @@ public final class ServerPayloadHandler {
     }
 
     private static void renameSubSelection(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
+        Optional<MainSelection> source = sourceSelection(player, json, false);
         if (source.isEmpty()) {
             return;
         }
@@ -137,7 +128,7 @@ public final class ServerPayloadHandler {
     }
 
     private static void exportPortable(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
+        Optional<MainSelection> source = sourceSelection(player, json, true);
         if (source.isEmpty()) {
             return;
         }
@@ -151,7 +142,7 @@ public final class ServerPayloadHandler {
     }
 
     private static void exportEss(ServerPlayer player, JsonObject json) {
-        Optional<MainSelection> source = sourceSelection(player, json);
+        Optional<MainSelection> source = sourceSelection(player, json, true);
         if (source.isEmpty()) {
             return;
         }
@@ -190,7 +181,7 @@ public final class ServerPayloadHandler {
         }
     }
 
-    private static Optional<MainSelection> sourceSelection(ServerPlayer player, JsonObject json) {
+    private static Optional<MainSelection> sourceSelection(ServerPlayer player, JsonObject json, boolean refreshBlocks) {
         boolean portable = json.has("portable") && json.get("portable").getAsBoolean();
         if (portable) {
             ItemStack stack = portableStack(player, json.get("selectedSlot").getAsInt());
@@ -209,7 +200,9 @@ public final class ServerPayloadHandler {
             sendNotice(player, DiagramNoticePayload.noArgument("message.neostructuremapper.main_missing", true));
             return Optional.empty();
         }
-        SelectionStorage.refreshBlocks(player.serverLevel(), selection);
+        if (refreshBlocks) {
+            SelectionStorage.refreshBlocks(player.serverLevel(), selection);
+        }
         return Optional.of(selection);
     }
 
@@ -226,7 +219,7 @@ public final class ServerPayloadHandler {
         } else {
             SelectionStorage.saveAndSync(player.serverLevel());
             if (reopen) {
-                SelectionDatabase view = SelectionStorage.refreshIntersectingView(player.serverLevel(), selection);
+                SelectionDatabase view = SelectionStorage.database(player.serverLevel()).intersectingView(selection);
                 PacketDistributor.sendToPlayer(player, OpenDiagramPayload.world(selection, DiagramDataCodec.databaseToJson(view)));
             }
         }

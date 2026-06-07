@@ -330,6 +330,10 @@ public final class ClientSceneRenderer {
     }
 
     public static void render(GuiGraphics graphics, List<SceneBlock> blocks, SelectionBounds bounds, int areaX, int areaY, int areaW, int areaH, float zoom, float yaw, float pitch, int peeledLayers, String highlightedKey, List<BoundsOverlay> overlays, float panX, float panY, float scissorScale) {
+        if (peeledLayers <= 0) {
+            renderGroups(graphics, List.of(new RenderGroup(blocks, blocks, 1.0F)), bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true, panX, panY, scissorScale);
+            return;
+        }
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
         int peeledDepth = Math.max(0, Math.min(peeledLayers, maxDepth));
@@ -414,6 +418,9 @@ public final class ClientSceneRenderer {
     }
 
     public static List<SceneBlock> pickableBlocks(List<SceneBlock> blocks, int peeledLayers) {
+        if (peeledLayers <= 0) {
+            return blocks;
+        }
         Map<String, Integer> depths = shellDepths(blocks);
         int maxDepth = SelectionAlgorithms.maxDepth(depths);
         int peeledDepth = Math.max(0, Math.min(peeledLayers, maxDepth));
@@ -612,7 +619,7 @@ public final class ClientSceneRenderer {
                 if (alpha < 0.999F) {
                     consumer = new AlphaVertexConsumer(consumer, Math.round(alpha * 255.0F));
                 }
-                dispatcher.renderBatched(state, pos, cullingView, pose, consumer, true, RandomSource.create(), ModelData.EMPTY, chunkRenderType);
+                dispatcher.renderBatched(state, pos, cullingView, pose, consumer, true, RandomSource.create(42L), ModelData.EMPTY, chunkRenderType);
             }
         } else if (state.getRenderShape() != RenderShape.INVISIBLE && !renderBlockEntityPreview) {
             RenderType bufferType = alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : (pngActive() ? GUI_BLOCK_CUTOUT : null);
@@ -769,7 +776,7 @@ public final class ClientSceneRenderer {
 
     private static float scaleForLargest(float largest, int areaW, int areaH, float zoom) {
         float base = Math.min(areaW, areaH) / Math.max(2.0F, largest + 2.0F);
-        return Math.max(10.0F, base * zoom);
+        return Math.max(0.001F, base * zoom);
     }
 
     private static int scaledScissor(int value, float scale) {
