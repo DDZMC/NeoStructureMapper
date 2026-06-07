@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.NeoStructureMapper;
@@ -35,8 +36,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.client.ForgeHooksClient;
 import org.joml.Matrix4f;
@@ -116,15 +121,17 @@ public final class ClientPngExporter {
             Lighting.setupFor3DItems();
             RenderSystem.viewport(0, 0, width, height);
             GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
-            drawBlueprintBackground(graphics, width, height, layerMode);
             int modelX = calloutLayout.leftWidth + 40;
             int modelW = modelWidth - 80;
             int modelH = modelAreaHeight;
-            drawExportInfo(graphics, selection, modelX, 24, layerMode);
-            drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers, layerMode);
-            drawCallouts(graphics, selection, blocks, bounds, calloutLayout, modelX, modelY, modelW, modelH, exportYaw, exportPitch, layerMode);
-            drawScaledString(graphics, NeoStructureMapper.MOD_NAME, width - scaledStringWidth(minecraft, NeoStructureMapper.MOD_NAME) - 34, height - 44, 0x99614A2A);
-            graphics.flush();
+            ClientSceneRenderer.withRenderTarget(target, () -> {
+                drawBlueprintBackground(graphics, width, height, layerMode);
+                drawExportInfo(graphics, selection, modelX, 24, layerMode);
+                drawModel(graphics, selection, blocks, bounds, modelX, modelY, modelW, modelH, exportYaw, exportPitch, peeledLayers, layerMode);
+                drawCallouts(graphics, selection, blocks, bounds, calloutLayout, modelX, modelY, modelW, modelH, exportYaw, exportPitch, layerMode);
+                drawScaledString(graphics, NeoStructureMapper.MOD_NAME, width - scaledStringWidth(minecraft, NeoStructureMapper.MOD_NAME) - 34, height - 44, 0x99614A2A);
+                graphics.flush();
+            });
             try (NativeImage image = Screenshot.takeScreenshot(target)) {
                 image.writeToFile(path);
             }
@@ -545,10 +552,41 @@ public final class ClientPngExporter {
             if (!stack.isEmpty()) {
                 int iconX = x + (drawn % columns) * CALLOUT_INVENTORY_SLOT_STEP;
                 int iconY = y + (drawn / columns) * 22;
-                graphics.renderItem(stack, iconX, iconY);
+                renderPngItem(graphics, stack, iconX, iconY);
                 graphics.drawString(minecraft.font, "x" + entry.count(), iconX + 17, iconY + 6, 0xFF2F2213, false);
                 drawn++;
             }
+        }
+    }
+
+    private static void renderPngItem(GuiGraphics graphics, ItemStack stack, int x, int y) {
+        Minecraft minecraft = Minecraft.getInstance();
+        var itemRenderer = minecraft.getItemRenderer();
+        var model = itemRenderer.getModel(stack, minecraft.level, minecraft.player, 0);
+        boolean flatLighting = !model.usesBlockLight();
+        graphics.pose().pushPose();
+        try {
+            graphics.pose().translate(x + 8.0F, y + 8.0F, 150.0F);
+            graphics.pose().mulPoseMatrix(new Matrix4f().scaling(1.0F, -1.0F, 1.0F));
+            graphics.pose().scale(16.0F, 16.0F, 16.0F);
+            if (flatLighting) {
+                Lighting.setupForFlatItems();
+            }
+            itemRenderer.render(stack, ItemDisplayContext.GUI, false, graphics.pose(), new PngItemBufferSource(graphics.bufferSource()), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
+            graphics.flush();
+            ClientSceneRenderer.bindActiveRenderTarget();
+        } finally {
+            if (flatLighting) {
+                Lighting.setupFor3DItems();
+            }
+            graphics.pose().popPose();
+        }
+    }
+
+    private record PngItemBufferSource(MultiBufferSource delegate) implements MultiBufferSource {
+        @Override
+        public VertexConsumer getBuffer(RenderType renderType) {
+            return delegate.getBuffer(ClientSceneRenderer.pngItemRenderType(renderType));
         }
     }
 

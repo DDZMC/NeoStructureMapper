@@ -1,5 +1,6 @@
 package com.neostructuremapper.client;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -23,6 +24,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -46,18 +48,69 @@ import org.joml.Vector3f;
 
 public final class ClientSceneRenderer {
     private static final YOffsetProvider ZERO_Y_OFFSET = y -> 0.0F;
+    private static final ThreadLocal<RenderTarget> ACTIVE_RENDER_TARGET = new ThreadLocal<>();
     private static boolean nonVisualizationLevelUnavailable;
     private static Level cachedNonVisualizationSource;
     private static Level cachedNonVisualizationLevel;
+    private static final RenderType GUI_BLOCK_CUTOUT = GuiRenderTypes.blockCutout();
     private static final RenderType GUI_BLOCK_TRANSLUCENT = GuiRenderTypes.blockTranslucent();
+    private static final RenderType GUI_ITEM_CUTOUT = GuiRenderTypes.itemCutout();
+    private static final RenderType GUI_ITEM_TRANSLUCENT = GuiRenderTypes.itemTranslucent();
     private static final RenderType GUI_OVERLAY_QUADS = GuiRenderTypes.overlayQuads();
 
     private ClientSceneRenderer() {
     }
 
+    public static void withRenderTarget(RenderTarget target, Runnable action) {
+        RenderTarget previous = ACTIVE_RENDER_TARGET.get();
+        ACTIVE_RENDER_TARGET.set(target);
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                ACTIVE_RENDER_TARGET.remove();
+            } else {
+                ACTIVE_RENDER_TARGET.set(previous);
+            }
+        }
+    }
+
+    public static void bindActiveRenderTarget() {
+        bindActiveTarget();
+    }
+
+    public static RenderType pngItemRenderType(RenderType renderType) {
+        return GuiRenderTypes.itemRenderType(renderType);
+    }
+
+    private static void bindActiveTarget() {
+        RenderTarget target = ACTIVE_RENDER_TARGET.get();
+        if (target != null) {
+            target.bindWrite(false);
+        }
+    }
+
     private abstract static class GuiRenderTypes extends RenderType {
+        private static final OutputStateShard ACTIVE_TARGET = new OutputStateShard("neostructuremapper_active_target", ClientSceneRenderer::bindActiveTarget, ClientSceneRenderer::bindActiveTarget);
+
         private GuiRenderTypes(String name, VertexFormat format, VertexFormat.Mode mode, int bufferSize, boolean affectsCrumbling, boolean sortOnUpload, Runnable setupState, Runnable clearState) {
             super(name, format, mode, bufferSize, affectsCrumbling, sortOnUpload, setupState, clearState);
+        }
+
+        private static RenderType blockCutout() {
+            return RenderType.create(
+                    "neostructuremapper_gui_block_cutout",
+                    DefaultVertexFormat.BLOCK,
+                    VertexFormat.Mode.QUADS,
+                    786432,
+                    true,
+                    false,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_CUTOUT_SHADER)
+                            .setTextureState(BLOCK_SHEET)
+                            .setLightmapState(LIGHTMAP)
+                            .setOutputState(ACTIVE_TARGET)
+                            .createCompositeState(true));
         }
 
         private static RenderType blockTranslucent() {
@@ -74,7 +127,54 @@ public final class ClientSceneRenderer {
                             .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                             .setLightmapState(LIGHTMAP)
                             .setWriteMaskState(COLOR_WRITE)
+                            .setOutputState(ACTIVE_TARGET)
                             .createCompositeState(true));
+        }
+
+        private static RenderType itemCutout() {
+            return RenderType.create(
+                    "neostructuremapper_gui_item_cutout",
+                    DefaultVertexFormat.NEW_ENTITY,
+                    VertexFormat.Mode.QUADS,
+                    256,
+                    true,
+                    false,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_ENTITY_CUTOUT_NO_CULL_SHADER)
+                            .setTextureState(BLOCK_SHEET)
+                            .setCullState(NO_CULL)
+                            .setLightmapState(LIGHTMAP)
+                            .setOverlayState(OVERLAY)
+                            .setOutputState(ACTIVE_TARGET)
+                            .createCompositeState(true));
+        }
+
+        private static RenderType itemTranslucent() {
+            return RenderType.create(
+                    "neostructuremapper_gui_item_translucent",
+                    DefaultVertexFormat.NEW_ENTITY,
+                    VertexFormat.Mode.QUADS,
+                    256,
+                    true,
+                    true,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_ITEM_ENTITY_TRANSLUCENT_CULL_SHADER)
+                            .setTextureState(BLOCK_SHEET)
+                            .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                            .setLightmapState(LIGHTMAP)
+                            .setOverlayState(OVERLAY)
+                            .setOutputState(ACTIVE_TARGET)
+                            .createCompositeState(true));
+        }
+
+        private static RenderType itemRenderType(RenderType renderType) {
+            if (renderType == Sheets.translucentCullBlockSheet() || renderType == Sheets.translucentItemSheet()) {
+                return GUI_ITEM_TRANSLUCENT;
+            }
+            if (renderType == Sheets.cutoutBlockSheet()) {
+                return GUI_ITEM_CUTOUT;
+            }
+            return renderType;
         }
 
         private static RenderType overlayQuads() {
@@ -90,6 +190,7 @@ public final class ClientSceneRenderer {
                             .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                             .setCullState(NO_CULL)
                             .setWriteMaskState(COLOR_WRITE)
+                            .setOutputState(ACTIVE_TARGET)
                             .createCompositeState(false));
         }
     }
@@ -480,7 +581,7 @@ public final class ClientSceneRenderer {
         if (state.getRenderShape() == RenderShape.MODEL) {
             var model = dispatcher.getBlockModel(state);
             for (RenderType chunkRenderType : model.getRenderTypes(state, RandomSource.create(42L), ModelData.EMPTY)) {
-                RenderType bufferType = alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
+                RenderType bufferType = guiBlockRenderType(chunkRenderType, alpha < 0.999F);
                 VertexConsumer consumer = graphics.bufferSource().getBuffer(bufferType);
                 if (alpha < 0.999F) {
                     consumer = new AlphaVertexConsumer(consumer, Math.round(alpha * 255.0F));
@@ -488,8 +589,9 @@ public final class ClientSceneRenderer {
                 dispatcher.renderBatched(state, pos, cullingView, pose, consumer, true, RandomSource.create(), ModelData.EMPTY, chunkRenderType);
             }
         } else if (state.getRenderShape() != RenderShape.INVISIBLE) {
+            RenderType bufferType = alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : (pngActive() ? GUI_BLOCK_CUTOUT : null);
             MultiBufferSource source = alpha < 0.999F ? renderType -> new AlphaVertexConsumer(graphics.bufferSource().getBuffer(GUI_BLOCK_TRANSLUCENT), Math.round(alpha * 255.0F)) : graphics.bufferSource();
-            dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, alpha < 0.999F ? GUI_BLOCK_TRANSLUCENT : null);
+            dispatcher.renderSingleBlock(state, pose, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, bufferType);
         }
         if (renderBlockEntityPreview) {
             renderBlockEntity(graphics, minecraft, pose, cullingView.getBlockEntity(pos), alpha);
@@ -525,7 +627,21 @@ public final class ClientSceneRenderer {
         if (!RenderType.chunkBufferLayers().contains(renderType)) {
             return renderType;
         }
-        return translucent ? GUI_BLOCK_TRANSLUCENT : RenderTypeHelper.getEntityRenderType(renderType, false);
+        return guiBlockRenderType(renderType, translucent);
+    }
+
+    private static RenderType guiBlockRenderType(RenderType chunkRenderType, boolean translucent) {
+        if (translucent || chunkRenderType == RenderType.translucent()) {
+            return GUI_BLOCK_TRANSLUCENT;
+        }
+        if (!pngActive()) {
+            return RenderTypeHelper.getEntityRenderType(chunkRenderType, false);
+        }
+        return GUI_BLOCK_CUTOUT;
+    }
+
+    private static boolean pngActive() {
+        return ACTIVE_RENDER_TARGET.get() != null;
     }
 
     private static boolean shouldRenderBlockEntityPreview(SceneBlock block) {
