@@ -116,7 +116,8 @@ public final class ClientPngExporter {
             modelView.pushPose();
             modelViewPushed = true;
             modelView.setIdentity();
-            modelView.translate(0.0F, 0.0F, 10000.0F - farPlane);
+            // 1.20.1 GameRenderer uses 1000 as the GUI near-plane baseline.
+            modelView.translate(0.0F, 0.0F, 1000.0F - farPlane);
             RenderSystem.applyModelViewMatrix();
             Lighting.setupFor3DItems();
             RenderSystem.viewport(0, 0, width, height);
