@@ -1,38 +1,51 @@
 package com.neostructuremapper;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class NSMConfig {
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.IntValue NOTE_PREVIEW_CHARACTERS;
-    public static final ModConfigSpec.IntValue CONTENT_PREVIEW_ITEMS;
-    public static final ModConfigSpec.IntValue PNG_CONTENT_ITEMS;
-    public static final ModConfigSpec.BooleanValue PNG_SHOW_BLOCK_CONTENTS;
-    public static final ModConfigSpec.BooleanValue PNG_SHOW_ANNOTATIONS;
-    public static final ModConfigSpec.DoubleValue LAYER_MODE_GAP;
-    public static final ModConfigSpec.DoubleValue LAYER_MODE_FOCUS_SHIFT;
-    public static final ModConfigSpec.DoubleValue LAYER_TRANSPARENCY;
-    public static final ModConfigSpec.EnumValue<PngMode> PNG_MODE;
-    public static final ModConfigSpec.EnumValue<PngViewMode> PNG_VIEW_MODE;
+    public static final ModConfigSpec.BooleanValue ALLOW_CLIENT_SERVER_ESS_IMPORT;
+    public static final ModConfigSpec.BooleanValue REQUIRE_ADMIN_SELECTION_WAND;
+    public static final ModConfigSpec.BooleanValue REQUIRE_ADMIN_STRUCTURE_DIAGRAM_OPEN;
+    public static final int NOTE_PREVIEW_CHARACTERS = 25;
+    public static final int CONTENT_PREVIEW_ITEMS = 5;
+    public static final int PNG_CONTENT_ITEMS = 64;
+    public static final boolean PNG_SHOW_BLOCK_CONTENTS = true;
+    public static final boolean PNG_SHOW_ANNOTATIONS = true;
+    public static final float LAYER_MODE_GAP = 1.0F;
+    public static final float LAYER_MODE_FOCUS_SHIFT = 1.0F;
+    public static final float LAYER_TRANSPARENCY = 0.35F;
+    public static final PngMode PNG_MODE = PngMode.OPAQUE;
+    public static final PngViewMode PNG_VIEW_MODE = PngViewMode.FIXED;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        builder.push("diagram");
-        NOTE_PREVIEW_CHARACTERS = builder.comment("Maximum note characters shown in hover previews.").defineInRange("notePreviewCharacters", 25, 1, 512);
-        CONTENT_PREVIEW_ITEMS = builder.comment("Maximum inventory item types shown in hover previews.").defineInRange("contentPreviewItems", 5, 1, 64);
-        PNG_CONTENT_ITEMS = builder.comment("Maximum inventory item types shown in PNG annotations.").defineInRange("pngContentItems", 64, 1, 256);
-        PNG_SHOW_BLOCK_CONTENTS = builder.comment("Whether PNG annotation boxes include captured block inventory contents.").define("showPngBlockContents", true);
-        PNG_SHOW_ANNOTATIONS = builder.comment("Whether PNG exports draw annotation boxes and callout lines.").define("showPngAnnotations", true);
-        LAYER_MODE_GAP = builder.comment("Extra vertical block gap between Y layers in layered blueprint mode.").defineInRange("layerModeGap", 1.0D, 0.0D, 16.0D);
-        LAYER_MODE_FOCUS_SHIFT = builder.comment("Extra vertical block shift applied to layers above and below the focused Y layer.").defineInRange("layerModeFocusShift", 1.0D, 0.0D, 16.0D);
-        LAYER_TRANSPARENCY = builder.comment("Alpha used for peeled and transparent model layers.").defineInRange("peeledLayerTransparency", 0.35D, 0.05D, 0.95D);
-        PNG_MODE = builder.comment("PNG export rendering mode.").defineEnum("pngMode", PngMode.OPAQUE);
-        PNG_VIEW_MODE = builder.comment("PNG export camera mode. FIXED uses an isometric view; CUSTOM uses the current GUI rotation.").defineEnum("pngViewMode", PngViewMode.FIXED);
+        builder.push("server");
+        ALLOW_CLIENT_SERVER_ESS_IMPORT = builder.comment("Whether clients may list and import .ess files stored in the server expstrsch folder.").define("allowClientServerEssImport", false);
+        REQUIRE_ADMIN_SELECTION_WAND = builder.comment("Whether only operators may create or delete main selections with the selection wand.").define("requireAdminSelectionWand", false);
+        REQUIRE_ADMIN_STRUCTURE_DIAGRAM_OPEN = builder.comment("Whether only operators may open placed structure annotations.").define("requireAdminStructureDiagramOpen", false);
         builder.pop();
         SPEC = builder.build();
     }
 
     private NSMConfig() {
+    }
+
+    public static boolean canReadServerEssFiles(ServerPlayer player) {
+        return ALLOW_CLIENT_SERVER_ESS_IMPORT.get();
+    }
+
+    public static boolean canUseSelectionWand(ServerPlayer player) {
+        return !REQUIRE_ADMIN_SELECTION_WAND.get() || isAdmin(player);
+    }
+
+    public static boolean canOpenStructureDiagram(ServerPlayer player) {
+        return !REQUIRE_ADMIN_STRUCTURE_DIAGRAM_OPEN.get() || isAdmin(player);
+    }
+
+    private static boolean isAdmin(ServerPlayer player) {
+        return player.hasPermissions(2);
     }
 
     public enum PngMode {

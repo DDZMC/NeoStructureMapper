@@ -2,6 +2,7 @@ package com.neostructuremapper.network;
 
 import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
+import com.neostructuremapper.network.payload.ExportEssPayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
@@ -28,6 +29,10 @@ public final class ClientPayloadBridge {
 
     public static void handleDiagramNotice(DiagramNoticePayload payload, Supplier<NetworkEvent.Context> contextSupplier) {
         handleClientPayload("handleDiagramNotice", DiagramNoticePayload.class, payload, contextSupplier);
+    }
+
+    public static void handleExportEss(ExportEssPayload payload, Supplier<NetworkEvent.Context> contextSupplier) {
+        handleClientPayload("handleExportEss", ExportEssPayload.class, payload, contextSupplier);
     }
 
     private static <T> void handleClientPayload(String method, Class<T> payloadType, T payload, Supplier<NetworkEvent.Context> contextSupplier) {

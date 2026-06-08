@@ -2,6 +2,7 @@ package com.neostructuremapper.network;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.data.BlockAnnotation;
 import com.neostructuremapper.data.DiagramDataCodec;
@@ -14,6 +15,7 @@ import com.neostructuremapper.data.SubSelection;
 import com.neostructuremapper.export.EssExporter;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
+import com.neostructuremapper.network.payload.ExportEssPayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.registry.ModItems;
@@ -55,7 +57,7 @@ public final class ServerPayloadHandler {
                 case "export_portable" -> exportPortable(player, json);
                 case "export_ess" -> exportEss(player, json);
                 case "import_ess" -> importEss(player, json);
-                case "refresh_import" -> ModNetworking.sendToPlayer(player, OpenImportPayload.fromFiles());
+                case "refresh_import" -> openImport(player);
                 default -> player.displayClientMessage(Component.translatable("message.neostructuremapper.unknown_action", payload.action()), true);
             }
         } catch (RuntimeException ex) {
@@ -155,6 +157,7 @@ public final class ServerPayloadHandler {
             String pathText = path.toAbsolutePath().normalize().toString();
             player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess", pathText), true);
             sendNotice(player, new DiagramNoticePayload("message.neostructuremapper.export_ess", pathText, false));
+            ModNetworking.sendToPlayer(player, ExportEssPayload.fromSelection(source.get()));
         } catch (IOException ex) {
             String message = String.valueOf(ex.getMessage());
             player.displayClientMessage(Component.translatable("message.neostructuremapper.export_ess_failed", message), true);
@@ -163,6 +166,10 @@ public final class ServerPayloadHandler {
     }
 
     private static void importEss(ServerPlayer player, JsonObject json) {
+        if (!NSMConfig.canReadServerEssFiles(player)) {
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
+            return;
+        }
         String fileName = json.get("file").getAsString();
         try {
             MainSelection imported = EssExporter.importSelection(fileName);
@@ -183,6 +190,14 @@ public final class ServerPayloadHandler {
         } catch (IOException | RuntimeException ex) {
             player.displayClientMessage(Component.translatable("message.neostructuremapper.import_ess_failed", String.valueOf(ex.getMessage())), true);
         }
+    }
+
+    private static void openImport(ServerPlayer player) {
+        if (!NSMConfig.canReadServerEssFiles(player)) {
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
+            return;
+        }
+        ModNetworking.sendToPlayer(player, OpenImportPayload.fromFiles());
     }
 
     private static Optional<MainSelection> sourceSelection(ServerPlayer player, JsonObject json, boolean refreshBlocks) {

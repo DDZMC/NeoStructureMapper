@@ -3,10 +3,14 @@ package com.neostructuremapper.client;
 import com.neostructuremapper.data.DiagramDataCodec;
 import com.neostructuremapper.data.MainSelection;
 import com.neostructuremapper.NeoStructureMapper;
+import com.neostructuremapper.export.EssExporter;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
+import com.neostructuremapper.network.payload.ExportEssPayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
+import java.io.IOException;
+import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -57,6 +61,34 @@ public final class ClientHooks {
                 }
             } else if (minecraft.player != null) {
                 minecraft.player.displayClientMessage(message, true);
+            }
+        });
+    }
+
+    public static void handleExportEss(ExportEssPayload payload) {
+        Minecraft.getInstance().execute(() -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            try {
+                MainSelection selection = DiagramDataCodec.selectionFromJson(payload.json());
+                Path path = EssExporter.export(selection);
+                String pathText = path.toAbsolutePath().normalize().toString();
+                Component message = Component.translatable("message.neostructuremapper.export_ess", pathText);
+                if (minecraft.screen instanceof DiagramScreen screen) {
+                    screen.showNotice(message, false);
+                    screen.openExportFolder(pathText);
+                }
+                if (minecraft.player != null) {
+                    minecraft.player.displayClientMessage(message, true);
+                }
+            } catch (IOException | RuntimeException ex) {
+                NeoStructureMapper.LOGGER.error("Failed to export local ESS", ex);
+                Component message = Component.translatable("message.neostructuremapper.export_ess_failed", String.valueOf(ex.getMessage()));
+                if (minecraft.screen instanceof DiagramScreen screen) {
+                    screen.showNotice(message, true);
+                }
+                if (minecraft.player != null) {
+                    minecraft.player.displayClientMessage(message, true);
+                }
             }
         });
     }

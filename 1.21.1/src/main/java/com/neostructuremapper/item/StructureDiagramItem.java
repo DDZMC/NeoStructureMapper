@@ -1,6 +1,7 @@
 package com.neostructuremapper.item;
 
 import com.neostructuremapper.block.StructureDiagramBlock;
+import com.neostructuremapper.NSMConfig;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
@@ -29,7 +30,7 @@ public final class StructureDiagramItem extends Item {
         Player player = context.getPlayer();
         if (player != null && player.isShiftKeyDown()) {
             if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-                PacketDistributor.sendToPlayer(serverPlayer, OpenImportPayload.fromFiles());
+                openImport(serverPlayer);
             }
             return InteractionResult.SUCCESS;
         }
@@ -66,10 +67,18 @@ public final class StructureDiagramItem extends Item {
         ItemStack stack = player.getItemInHand(usedHand);
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-                PacketDistributor.sendToPlayer(serverPlayer, OpenImportPayload.fromFiles());
+                openImport(serverPlayer);
             }
             return InteractionResultHolder.success(stack);
         }
         return InteractionResultHolder.pass(stack);
+    }
+
+    private static void openImport(ServerPlayer player) {
+        if (!NSMConfig.canReadServerEssFiles(player)) {
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
+            return;
+        }
+        PacketDistributor.sendToPlayer(player, OpenImportPayload.fromFiles());
     }
 }

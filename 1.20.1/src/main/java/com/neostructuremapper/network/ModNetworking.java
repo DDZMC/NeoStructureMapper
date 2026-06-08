@@ -3,6 +3,7 @@ package com.neostructuremapper.network;
 import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
 import com.neostructuremapper.network.payload.DiagramNoticePayload;
+import com.neostructuremapper.network.payload.ExportEssPayload;
 import com.neostructuremapper.network.payload.OpenDiagramPayload;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.network.payload.SyncSelectionsPayload;
@@ -15,7 +16,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetworking {
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "2";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(NeoStructureMapper.MOD_ID, "main"),
             () -> PROTOCOL_VERSION,
@@ -38,6 +39,7 @@ public final class ModNetworking {
         CHANNEL.registerMessage(id++, OpenImportPayload.class, OpenImportPayload::encode, OpenImportPayload::decode, ClientPayloadBridge::handleOpenImport, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, DiagramActionPayload.class, DiagramActionPayload::encode, DiagramActionPayload::decode, ServerPayloadHandler::handleAction, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, DiagramNoticePayload.class, DiagramNoticePayload::encode, DiagramNoticePayload::decode, ClientPayloadBridge::handleDiagramNotice, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, ExportEssPayload.class, ExportEssPayload::encode, ExportEssPayload::decode, ClientPayloadBridge::handleExportEss, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendToPlayer(ServerPlayer player, Object payload) {

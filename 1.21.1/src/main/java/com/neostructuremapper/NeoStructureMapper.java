@@ -26,7 +26,7 @@ public final class NeoStructureMapper {
         ModItems.ITEMS.register(modEventBus);
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
         modEventBus.addListener(ModNetworking::register);
-        modContainer.registerConfig(ModConfig.Type.COMMON, NSMConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SERVER, NSMConfig.SPEC);
         NeoForge.EVENT_BUS.register(CommonEvents.class);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             initClient();
