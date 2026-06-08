@@ -50,7 +50,7 @@
   "png.neostructuremapper.export_mode": "模式：%s",
   "png.neostructuremapper.mode.opaque": "不透明",
   "png.neostructuremapper.mode.noted": "注解",
-  "png.neostructuremapper.mode.onion": "剥离外层",
+  "png.neostructuremapper.mode.onion": "洋葱图",
   "png.neostructuremapper.mode.layered": "层级%s",
   "message.neostructuremapper.unknown_action": "未知图解操作：%s",
   "message.neostructuremapper.invalid_action_payload": "图解操作数据无效",
