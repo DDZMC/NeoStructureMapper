@@ -7,7 +7,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
-import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NSMClientConfig;
 import com.neostructuremapper.data.MainSelection;
 import com.neostructuremapper.data.PositionKey;
 import com.neostructuremapper.data.SavedBlock;
@@ -351,7 +351,7 @@ public final class ClientSceneRenderer {
             groups.add(new RenderGroup(visible, visible, 1.0F));
         }
         if (!hidden.isEmpty()) {
-            groups.add(new RenderGroup(hidden, blocks, NSMConfig.LAYER_TRANSPARENCY));
+            groups.add(new RenderGroup(hidden, blocks, NSMClientConfig.layerTransparency()));
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, true, panX, panY, scissorScale);
     }
@@ -386,7 +386,7 @@ public final class ClientSceneRenderer {
             groups.add(new RenderGroup(opaque, List.of(), 1.0F));
         }
         if (!transparent.isEmpty()) {
-            groups.add(new RenderGroup(transparent, blocks, NSMConfig.LAYER_TRANSPARENCY));
+            groups.add(new RenderGroup(transparent, blocks, NSMClientConfig.layerTransparency()));
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, overlays, false);
     }
@@ -403,7 +403,7 @@ public final class ClientSceneRenderer {
             if (depth == maxDepth) {
                 groups.add(new RenderGroup(layer, layer, 1.0F));
             } else {
-                groups.add(new RenderGroup(layer, blocksAtLeastDepth(blocks, depths, depth), NSMConfig.LAYER_TRANSPARENCY));
+                groups.add(new RenderGroup(layer, blocksAtLeastDepth(blocks, depths, depth), NSMClientConfig.layerTransparency()));
             }
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, null, overlays, false);
@@ -451,7 +451,7 @@ public final class ClientSceneRenderer {
             groups.add(new RenderGroup(opaque, blocks, 1.0F));
         }
         if (!transparent.isEmpty()) {
-            groups.add(new RenderGroup(transparent, blocks, NSMConfig.LAYER_TRANSPARENCY));
+            groups.add(new RenderGroup(transparent, blocks, NSMClientConfig.layerTransparency()));
         }
         renderGroups(graphics, groups, bounds, areaX, areaY, areaW, areaH, zoom, yaw, pitch, highlightedKey, overlays, scissor);
     }
@@ -803,12 +803,12 @@ public final class ClientSceneRenderer {
     }
 
     private static float layeredOffset(SelectionBounds bounds, int y, Integer focusY) {
-        float offset = (y - bounds.minY()) * NSMConfig.LAYER_MODE_GAP;
+        float offset = (y - bounds.minY()) * NSMClientConfig.layerModeGap();
         if (focusY != null) {
             if (y > focusY) {
-                offset += NSMConfig.LAYER_MODE_FOCUS_SHIFT;
+                offset += NSMClientConfig.layerModeFocusShift();
             } else if (y < focusY) {
-                offset -= NSMConfig.LAYER_MODE_FOCUS_SHIFT;
+                offset -= NSMClientConfig.layerModeFocusShift();
             }
         }
         return offset;
@@ -830,7 +830,7 @@ public final class ClientSceneRenderer {
             }
             List<SceneBlock> opaque = new ArrayList<>();
             List<SceneBlock> transparent = new ArrayList<>();
-            float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY;
+            float transparentAlpha = NSMClientConfig.layerTransparency();
             for (SceneBlock block : layer) {
                 float alpha = Math.max(0.0F, Math.min(1.0F, alphaProvider.alpha(block, entry.getKey())));
                 if (alpha >= 0.999F) {

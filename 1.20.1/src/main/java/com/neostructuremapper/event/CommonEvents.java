@@ -1,6 +1,6 @@
 package com.neostructuremapper.event;
 
-import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NSMServerConfig;
 import com.neostructuremapper.block.StructureDiagramBlock;
 import com.neostructuremapper.data.MainSelection;
 import com.neostructuremapper.data.SelectionDatabase;
@@ -36,7 +36,7 @@ public final class CommonEvents {
         if (!stack.is(ModItems.SELECTION_WAND.get())) {
             return;
         }
-        if (!NSMConfig.canUseSelectionWand(player)) {
+        if (!NSMServerConfig.canUseSelectionWand(player)) {
             player.displayClientMessage(Component.translatable("message.neostructuremapper.selection_wand_requires_admin"), true);
             event.setCanceled(true);
             return;
@@ -55,7 +55,7 @@ public final class CommonEvents {
         if (!state.is(ModBlocks.STRUCTURE_DIAGRAM_BLOCK.get())) {
             return;
         }
-        if (!NSMConfig.canOpenStructureDiagram(player)) {
+        if (!NSMServerConfig.canOpenStructureDiagram(player)) {
             player.displayClientMessage(Component.translatable("message.neostructuremapper.structure_diagram_requires_admin"), true);
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.SUCCESS);

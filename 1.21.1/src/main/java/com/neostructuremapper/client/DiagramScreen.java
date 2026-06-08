@@ -1,7 +1,7 @@
 package com.neostructuremapper.client;
 
 import com.google.gson.JsonObject;
-import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NSMClientConfig;
 import com.neostructuremapper.data.BlockAnnotation;
 import com.neostructuremapper.data.DiagramDataCodec;
 import com.neostructuremapper.data.GraffitiStroke;
@@ -671,7 +671,7 @@ public final class DiagramScreen extends Screen {
         if (layerMode) {
             Integer focusY = normalizedLayerFocusY(bounds);
             final Integer renderFocusY = focusY;
-            float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY;
+            float transparentAlpha = NSMClientConfig.layerTransparency();
             ClientSceneRenderer.renderLayered(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, null, renderFocusY, (block, layerY) -> renderFocusY == null || layerY == renderFocusY ? 1.0F : transparentAlpha, false, true, overlays, mainPanX, mainPanY, GUI_SCALE);
         } else {
             ClientSceneRenderer.render(graphics, blocks, bounds, modelX + 4, modelY + 4, modelW - 8, modelH - 8, mainZoom, mainYaw, mainPitch, peeledLayers, null, overlays, mainPanX, mainPanY, GUI_SCALE);
@@ -1023,7 +1023,7 @@ public final class DiagramScreen extends Screen {
         }
         int tooltipW = 220;
         int invRows = hasInventory ? 22 : 0;
-        int noteRows = hasNote ? Math.max(16, font.wordWrapHeight(annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS, true), tooltipW - 16)) : 0;
+        int noteRows = hasNote ? Math.max(16, font.wordWrapHeight(annotation.richText.asComponent(NSMClientConfig.notePreviewCharacters(), true), tooltipW - 16)) : 0;
         int tooltipH = 12 + invRows + noteRows + (hasInventory && hasNote ? 7 : 0);
         int x = Math.min(mouseX + 14, layoutWidth - tooltipW - 8);
         int y = Math.min(mouseY + 14, layoutHeight - tooltipH - 8);
@@ -1034,7 +1034,7 @@ public final class DiagramScreen extends Screen {
         graphics.renderOutline(x, y, tooltipW, tooltipH, outlineColor());
         int lineY = y + 7;
         if (hasInventory) {
-            drawInventoryIcons(graphics, sceneBlock.block().inventory, x + 8, lineY, NSMConfig.CONTENT_PREVIEW_ITEMS);
+            drawInventoryIcons(graphics, sceneBlock.block().inventory, x + 8, lineY, NSMClientConfig.contentPreviewItems());
             lineY += 22;
         }
         if (hasInventory && hasNote) {
@@ -1042,7 +1042,7 @@ public final class DiagramScreen extends Screen {
             lineY += 6;
         }
         if (hasNote) {
-            graphics.drawWordWrap(font, annotation.richText.asComponent(NSMConfig.NOTE_PREVIEW_CHARACTERS, true), x + 8, lineY, tooltipW - 16, layerMode ? textColor() : 0xFF2F2213);
+            graphics.drawWordWrap(font, annotation.richText.asComponent(NSMClientConfig.notePreviewCharacters(), true), x + 8, lineY, tooltipW - 16, layerMode ? textColor() : 0xFF2F2213);
         }
         graphics.pose().popPose();
         graphics.flush();

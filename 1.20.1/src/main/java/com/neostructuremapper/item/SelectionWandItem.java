@@ -1,6 +1,6 @@
 package com.neostructuremapper.item;
 
-import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NSMServerConfig;
 import com.neostructuremapper.data.SelectionBounds;
 import com.neostructuremapper.data.SelectionStorage;
 import net.minecraft.core.BlockPos;
@@ -41,7 +41,7 @@ public final class SelectionWandItem extends Item {
         if (!(context.getLevel() instanceof ServerLevel level) || !(context.getPlayer() instanceof ServerPlayer player)) {
             return InteractionResult.PASS;
         }
-        if (!NSMConfig.canUseSelectionWand(player)) {
+        if (!NSMServerConfig.canUseSelectionWand(player)) {
             player.displayClientMessage(Component.translatable("message.neostructuremapper.selection_wand_requires_admin"), true);
             return InteractionResult.FAIL;
         }

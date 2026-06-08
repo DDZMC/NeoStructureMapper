@@ -1,26 +1,16 @@
 package com.neostructuremapper;
 
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.common.ModConfigSpec;
+import net.minecraftforge.common.ForgeConfigSpec;
 
-public final class NSMConfig {
-    public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.BooleanValue ALLOW_CLIENT_SERVER_ESS_IMPORT;
-    public static final ModConfigSpec.BooleanValue REQUIRE_ADMIN_SELECTION_WAND;
-    public static final ModConfigSpec.BooleanValue REQUIRE_ADMIN_STRUCTURE_DIAGRAM_OPEN;
-    public static final int NOTE_PREVIEW_CHARACTERS = 25;
-    public static final int CONTENT_PREVIEW_ITEMS = 5;
-    public static final int PNG_CONTENT_ITEMS = 64;
-    public static final boolean PNG_SHOW_BLOCK_CONTENTS = true;
-    public static final boolean PNG_SHOW_ANNOTATIONS = true;
-    public static final float LAYER_MODE_GAP = 1.0F;
-    public static final float LAYER_MODE_FOCUS_SHIFT = 1.0F;
-    public static final float LAYER_TRANSPARENCY = 0.35F;
-    public static final PngMode PNG_MODE = PngMode.OPAQUE;
-    public static final PngViewMode PNG_VIEW_MODE = PngViewMode.FIXED;
+public final class NSMServerConfig {
+    public static final ForgeConfigSpec SPEC;
+    private static final ForgeConfigSpec.BooleanValue ALLOW_CLIENT_SERVER_ESS_IMPORT;
+    private static final ForgeConfigSpec.BooleanValue REQUIRE_ADMIN_SELECTION_WAND;
+    private static final ForgeConfigSpec.BooleanValue REQUIRE_ADMIN_STRUCTURE_DIAGRAM_OPEN;
 
     static {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("server");
         ALLOW_CLIENT_SERVER_ESS_IMPORT = builder.comment("Whether clients may list and import .ess files stored in the server expstrsch folder.").define("allowClientServerEssImport", false);
         REQUIRE_ADMIN_SELECTION_WAND = builder.comment("Whether only operators may create or delete main selections with the selection wand.").define("requireAdminSelectionWand", false);
@@ -29,7 +19,7 @@ public final class NSMConfig {
         SPEC = builder.build();
     }
 
-    private NSMConfig() {
+    private NSMServerConfig() {
     }
 
     public static boolean canReadServerEssFiles(ServerPlayer player) {
@@ -46,16 +36,5 @@ public final class NSMConfig {
 
     private static boolean isAdmin(ServerPlayer player) {
         return player.hasPermissions(2);
-    }
-
-    public enum PngMode {
-        OPAQUE,
-        NOTED,
-        ONION
-    }
-
-    public enum PngViewMode {
-        FIXED,
-        CUSTOM
     }
 }

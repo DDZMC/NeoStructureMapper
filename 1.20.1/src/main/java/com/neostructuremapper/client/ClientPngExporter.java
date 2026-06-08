@@ -8,7 +8,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
-import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NSMClientConfig;
 import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.data.BlockAnnotation;
 import com.neostructuremapper.data.GraffitiStroke;
@@ -76,11 +76,11 @@ public final class ClientPngExporter {
         Minecraft minecraft = Minecraft.getInstance();
         List<ClientSceneRenderer.SceneBlock> blocks = ClientSceneRenderer.collect(selection, context, portable);
         SelectionBounds bounds = ClientSceneRenderer.bounds(blocks, selection.bounds);
-        List<AnnotationBox> annotationBoxes = NSMConfig.PNG_SHOW_ANNOTATIONS
-                ? annotationBoxes(blocks, NSMConfig.PNG_SHOW_BLOCK_CONTENTS)
+        List<AnnotationBox> annotationBoxes = NSMClientConfig.pngShowAnnotations()
+                ? annotationBoxes(blocks, NSMClientConfig.pngShowBlockContents())
                 : List.of();
-        float exportYaw = NSMConfig.PNG_VIEW_MODE == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_YAW : yaw;
-        float exportPitch = NSMConfig.PNG_VIEW_MODE == NSMConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_PITCH : pitch;
+        float exportYaw = NSMClientConfig.pngViewMode() == NSMClientConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_YAW : yaw;
+        float exportPitch = NSMClientConfig.pngViewMode() == NSMClientConfig.PngViewMode.FIXED ? FIXED_ISOMETRIC_PITCH : pitch;
         boolean hasCallouts = !annotationBoxes.isEmpty();
         int modelWidth = Math.max(INFO_WIDTH + (hasCallouts ? 180 : 80), (bounds.sizeX() + bounds.sizeZ()) * (hasCallouts ? 52 : 42) + (hasCallouts ? 360 : 260));
         int modelAreaHeight = Math.max(hasCallouts ? 560 : 396, bounds.sizeY() * (hasCallouts ? 72 : 58) + (bounds.sizeX() + bounds.sizeZ()) * (hasCallouts ? 28 : 22) + (hasCallouts ? 140 : 96));
@@ -163,31 +163,31 @@ public final class ClientPngExporter {
     private static void drawModel(GuiGraphics graphics, MainSelection selection, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, int peeledLayers, boolean layerMode) {
         guiFill(graphics, x, y, x + w, y + h, layerMode ? 0xDDEAF6FF : 0xDDF9EED3);
         guiOutline(graphics, x, y, w, h, layerMode ? 0xFF3D6F99 : 0xFF7B5A2E);
-        NSMConfig.PngMode mode = NSMConfig.PNG_MODE;
+        NSMClientConfig.PngMode mode = NSMClientConfig.pngMode();
         List<ClientSceneRenderer.BoundsOverlay> overlays = boundsOverlays(selection);
         if (layerMode) {
             drawLayeredModel(graphics, blocks, bounds, x, y, w, h, yaw, pitch, mode, overlays);
             return;
         }
-        if (mode == NSMConfig.PngMode.ONION) {
+        if (mode == NSMClientConfig.PngMode.ONION) {
             ClientSceneRenderer.renderPngOnion(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, overlays);
             return;
         }
-        if (mode == NSMConfig.PngMode.NOTED) {
+        if (mode == NSMClientConfig.PngMode.NOTED) {
             ClientSceneRenderer.renderPngNoted(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, block -> hasNote(block.owner(), block.block().pos), overlays);
             return;
         }
         ClientSceneRenderer.render(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, (block, depth, deepest) -> 1.0F, false, overlays);
     }
 
-    private static void drawLayeredModel(GuiGraphics graphics, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, NSMConfig.PngMode mode, List<ClientSceneRenderer.BoundsOverlay> overlays) {
-        float transparentAlpha = NSMConfig.LAYER_TRANSPARENCY;
-        if (mode == NSMConfig.PngMode.ONION) {
+    private static void drawLayeredModel(GuiGraphics graphics, List<ClientSceneRenderer.SceneBlock> blocks, SelectionBounds bounds, int x, int y, int w, int h, float yaw, float pitch, NSMClientConfig.PngMode mode, List<ClientSceneRenderer.BoundsOverlay> overlays) {
+        float transparentAlpha = NSMClientConfig.layerTransparency();
+        if (mode == NSMClientConfig.PngMode.ONION) {
             int topLayerY = bounds.maxY();
             ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> layerY == topLayerY ? 1.0F : transparentAlpha, false, false, overlays, 0.0F, 0.0F);
             return;
         }
-        if (mode == NSMConfig.PngMode.NOTED) {
+        if (mode == NSMClientConfig.PngMode.NOTED) {
             ClientSceneRenderer.renderLayered(graphics, blocks, bounds, x + 6, y + 6, w - 12, h - 12, 1.0F, yaw, pitch, null, null, (block, layerY) -> hasNote(block.owner(), block.block().pos) ? 1.0F : transparentAlpha, true, false, overlays, 0.0F, 0.0F);
             return;
         }
@@ -226,7 +226,7 @@ public final class ClientPngExporter {
     }
 
     private static String exportModeName(boolean layerMode) {
-        String modeKey = "png.neostructuremapper.mode." + NSMConfig.PNG_MODE.name().toLowerCase(Locale.ROOT);
+        String modeKey = "png.neostructuremapper.mode." + NSMClientConfig.pngMode().name().toLowerCase(Locale.ROOT);
         String modeName = tr(modeKey);
         return layerMode ? tr("png.neostructuremapper.mode.layered", modeName) : modeName;
     }
@@ -306,7 +306,7 @@ public final class ClientPngExporter {
             guiOutline(graphics, boxLeft, y, calloutLayout.boxWidth, layout.boxHeight, outlineColor(layerMode));
             int textY = y + 12;
             if (!box.inventory.isEmpty()) {
-                drawInventoryIcons(graphics, box.inventory, textLeft, textY, NSMConfig.PNG_CONTENT_ITEMS, calloutLayout.inventoryColumns, layerMode);
+                drawInventoryIcons(graphics, box.inventory, textLeft, textY, NSMClientConfig.pngContentItems(), calloutLayout.inventoryColumns, layerMode);
                 textY += layout.inventoryRows + 2;
                 guiHLine(graphics, textLeft, textLeft + calloutLayout.contentWidth, textY, separatorColor(layerMode));
                 textY += 8;
@@ -373,7 +373,7 @@ public final class ClientPngExporter {
     private static AnnotationLayout annotationLayout(Minecraft minecraft, AnnotationBox box, float scale, int inventoryColumns) {
         BlockAnnotation annotation = box.owner.annotations.get(box.posKey);
         NoteLayout noteLayout = noteLayout(minecraft, annotation, scale);
-        int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMConfig.PNG_CONTENT_ITEMS) + inventoryColumns - 1) / inventoryColumns) * 22;
+        int inventoryRows = box.inventory.isEmpty() ? 0 : ((Math.min(box.inventory.size(), NSMClientConfig.pngContentItems()) + inventoryColumns - 1) / inventoryColumns) * 22;
         int boxHeight = Math.max(82, 34 + noteLayout.areaHeight + inventoryRows + (box.inventory.isEmpty() ? 0 : 8));
         return new AnnotationLayout(box, noteLayout, inventoryRows, boxHeight);
     }

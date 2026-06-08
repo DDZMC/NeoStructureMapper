@@ -2,7 +2,7 @@ package com.neostructuremapper.network;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NSMServerConfig;
 import com.neostructuremapper.NeoStructureMapper;
 import com.neostructuremapper.data.BlockAnnotation;
 import com.neostructuremapper.data.DiagramDataCodec;
@@ -166,7 +166,7 @@ public final class ServerPayloadHandler {
     }
 
     private static void importEss(ServerPlayer player, JsonObject json) {
-        if (!NSMConfig.canReadServerEssFiles(player)) {
+        if (!NSMServerConfig.canReadServerEssFiles(player)) {
             player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
             return;
         }
@@ -193,7 +193,7 @@ public final class ServerPayloadHandler {
     }
 
     private static void openImport(ServerPlayer player) {
-        if (!NSMConfig.canReadServerEssFiles(player)) {
+        if (!NSMServerConfig.canReadServerEssFiles(player)) {
             player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
             return;
         }

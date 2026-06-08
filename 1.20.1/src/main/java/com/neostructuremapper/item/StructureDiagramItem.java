@@ -1,7 +1,7 @@
 package com.neostructuremapper.item;
 
 import com.neostructuremapper.block.StructureDiagramBlock;
-import com.neostructuremapper.NSMConfig;
+import com.neostructuremapper.NSMServerConfig;
 import com.neostructuremapper.network.ModNetworking;
 import com.neostructuremapper.network.payload.OpenImportPayload;
 import com.neostructuremapper.registry.ModBlocks;
@@ -75,7 +75,7 @@ public final class StructureDiagramItem extends Item {
     }
 
     private static void openImport(ServerPlayer player) {
-        if (!NSMConfig.canReadServerEssFiles(player)) {
+        if (!NSMServerConfig.canReadServerEssFiles(player)) {
             player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
             return;
         }
