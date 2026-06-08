@@ -166,13 +166,22 @@ public final class ServerPayloadHandler {
     }
 
     private static void importEss(ServerPlayer player, JsonObject json) {
-        if (!NSMServerConfig.canReadServerEssFiles(player)) {
-            player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
+        if (!NSMServerConfig.isEssImportEnabled()) {
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.ess_import_disabled"), true);
             return;
         }
-        String fileName = json.get("file").getAsString();
         try {
-            MainSelection imported = EssExporter.importSelection(fileName);
+            String source = json.has("source") ? json.get("source").getAsString() : "server";
+            MainSelection imported;
+            if ("client".equals(source)) {
+                imported = DiagramDataCodec.selectionFromJson(json.get("selection").getAsString());
+            } else {
+                if (!NSMServerConfig.canReadServerEssFiles(player)) {
+                    player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
+                    return;
+                }
+                imported = EssExporter.importSelection(json.get("file").getAsString());
+            }
             ItemStack structureDiagram = findStructureDiagram(player);
             if (structureDiagram.isEmpty()) {
                 player.displayClientMessage(Component.translatable("message.neostructuremapper.import_requires_diagram"), true);
@@ -193,11 +202,11 @@ public final class ServerPayloadHandler {
     }
 
     private static void openImport(ServerPlayer player) {
-        if (!NSMServerConfig.canReadServerEssFiles(player)) {
-            player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
+        if (!NSMServerConfig.isEssImportEnabled()) {
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.ess_import_disabled"), true);
             return;
         }
-        ModNetworking.sendToPlayer(player, OpenImportPayload.fromFiles());
+        ModNetworking.sendToPlayer(player, OpenImportPayload.fromFiles(NSMServerConfig.canReadServerEssFiles(player)));
     }
 
     private static Optional<MainSelection> sourceSelection(ServerPlayer player, JsonObject json, boolean refreshBlocks) {

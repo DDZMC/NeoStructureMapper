@@ -19,21 +19,25 @@ public record OpenImportPayload(String json) {
         return new OpenImportPayload(buffer.readUtf(PayloadLimits.ACTION_JSON));
     }
 
-    public static OpenImportPayload fromFiles() {
+    public static OpenImportPayload fromFiles(boolean includeServerFiles) {
         JsonObject root = new JsonObject();
         Path directory = SelectionStorage.exportDirectory();
-        root.addProperty("directory", directory.getFileName().toString());
+        root.addProperty("serverDirectory", directory.getFileName().toString());
+        root.addProperty("serverEnabled", includeServerFiles);
         JsonArray files = new JsonArray();
-        try {
-            Files.createDirectories(directory);
-            try (var stream = Files.list(directory)) {
-                stream.filter(path -> path.getFileName().toString().endsWith(".ess"))
-                        .sorted()
-                        .forEach(path -> files.add(path.getFileName().toString()));
+        if (includeServerFiles) {
+            try {
+                Files.createDirectories(directory);
+                try (var stream = Files.list(directory)) {
+                    stream.filter(path -> path.getFileName().toString().endsWith(".ess"))
+                            .sorted()
+                            .forEach(path -> files.add(path.getFileName().toString()));
+                }
+            } catch (IOException ex) {
+                NeoStructureMapper.LOGGER.error("Failed to list server ESS files", ex);
             }
-        } catch (IOException ex) {
-            NeoStructureMapper.LOGGER.error("Failed to list ESS files", ex);
         }
+        root.add("serverFiles", files);
         root.add("files", files);
         return new OpenImportPayload(DiagramDataCodec.GSON.toJson(root));
     }

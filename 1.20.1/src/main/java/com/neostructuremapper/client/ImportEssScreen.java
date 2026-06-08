@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.neostructuremapper.data.DiagramDataCodec;
+import com.neostructuremapper.data.MainSelection;
 import com.neostructuremapper.data.SelectionStorage;
+import com.neostructuremapper.export.EssExporter;
 import com.neostructuremapper.network.ModNetworking;
 import com.neostructuremapper.network.payload.DiagramActionPayload;
 import java.io.IOException;
@@ -18,17 +20,23 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public final class ImportEssScreen extends Screen {
-    private final String directory;
-    private final List<String> files = new ArrayList<>();
+    private final String directoryLabel;
+    private final List<EssEntry> files = new ArrayList<>();
     private int scroll;
 
     public ImportEssScreen(String json) {
         super(Component.translatable("screen.neostructuremapper.import"));
         JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-        directory = root.get("directory").getAsString();
-        JsonArray array = root.getAsJsonArray("files");
-        for (var element : array) {
-            files.add(element.getAsString());
+        String localDirectory = SelectionStorage.exportDirectory().getFileName().toString();
+        String serverDirectory = root.has("serverDirectory") ? root.get("serverDirectory").getAsString() : root.get("directory").getAsString();
+        boolean serverEnabled = !root.has("serverEnabled") || root.get("serverEnabled").getAsBoolean();
+        directoryLabel = tr("screen.neostructuremapper.import.directories", localDirectory, serverEnabled ? serverDirectory : tr("screen.neostructuremapper.import.server_disabled"));
+        loadLocalFiles();
+        JsonArray array = root.has("serverFiles") ? root.getAsJsonArray("serverFiles") : root.getAsJsonArray("files");
+        if (serverEnabled && array != null) {
+            for (var element : array) {
+                files.add(new EssEntry(Source.SERVER, element.getAsString()));
+            }
         }
     }
 
@@ -41,17 +49,17 @@ public final class ImportEssScreen extends Screen {
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF8F4E3C6);
         graphics.renderOutline(panelX, panelY, panelW, panelH, 0xFF7B5A2E);
         graphics.drawCenteredString(font, tr("screen.neostructuremapper.import"), width / 2, panelY + 12, 0xFF4C3218);
-        graphics.drawString(font, directory, panelX + 12, panelY + 32, 0xFF6B5533, false);
+        graphics.drawString(font, directoryLabel, panelX + 12, panelY + 32, 0xFF6B5533, false);
         if (files.isEmpty()) {
             graphics.drawCenteredString(font, tr("screen.neostructuremapper.import.no_files"), width / 2, panelY + 70, 0xFF4C3218);
         } else {
             int y = panelY + 58 - scroll;
-            for (String file : files) {
+            for (EssEntry entry : files) {
                 if (isVisibleRow(y, panelY, panelH)) {
                     boolean hovered = mouseX >= panelX + 12 && mouseX < panelX + panelW - 12 && mouseY >= y && mouseY < y + 22;
                     graphics.fill(panelX + 12, y, panelX + panelW - 12, y + 22, hovered ? 0xFFFFD37A : 0xFFE7D2A7);
                     graphics.renderOutline(panelX + 12, y, panelW - 24, 22, 0xFF7B5A2E);
-                    graphics.drawString(font, file, panelX + 18, y + 7, 0xFF3C2814, false);
+                    graphics.drawString(font, entry.displayName(), panelX + 18, y + 7, 0xFF3C2814, false);
                 }
                 y += 26;
             }
@@ -122,17 +130,50 @@ public final class ImportEssScreen extends Screen {
             return true;
         }
         int y = panelY + 58 - scroll;
-        for (String file : files) {
+        for (EssEntry entry : files) {
             if (isVisibleRow(y, panelY, panelH) && mouseX >= panelX + 12 && mouseX < panelX + panelW - 12 && mouseY >= y && mouseY < y + 22) {
-                JsonObject json = new JsonObject();
-                json.addProperty("file", file);
-                ModNetworking.sendToServer(new DiagramActionPayload("import_ess", DiagramDataCodec.GSON.toJson(json)));
-                onClose();
+                importEntry(entry);
                 return true;
             }
             y += 26;
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private void importEntry(EssEntry entry) {
+        JsonObject json = new JsonObject();
+        json.addProperty("source", entry.source().id);
+        json.addProperty("file", entry.file);
+        if (entry.source() == Source.CLIENT) {
+            try {
+                MainSelection selection = EssExporter.importSelection(entry.file);
+                json.addProperty("selection", DiagramDataCodec.toJson(selection));
+            } catch (IOException | RuntimeException ex) {
+                showImportError(ex);
+                return;
+            }
+        }
+        ModNetworking.sendToServer(new DiagramActionPayload("import_ess", DiagramDataCodec.GSON.toJson(json)));
+        onClose();
+    }
+
+    private void loadLocalFiles() {
+        Path directory = SelectionStorage.exportDirectory();
+        try {
+            Files.createDirectories(directory);
+            try (var stream = Files.list(directory)) {
+                stream.filter(path -> path.getFileName().toString().endsWith(".ess"))
+                        .sorted()
+                        .forEach(path -> files.add(new EssEntry(Source.CLIENT, path.getFileName().toString())));
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void showImportError(Exception ex) {
+        if (minecraft != null && minecraft.player != null) {
+            minecraft.player.displayClientMessage(Component.translatable("message.neostructuremapper.import_ess_failed", String.valueOf(ex.getMessage())), true);
+        }
     }
 
     private void openDirectory() {
@@ -161,5 +202,24 @@ public final class ImportEssScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    private record EssEntry(Source source, String file) {
+        private String displayName() {
+            return tr(source.translationKey, file);
+        }
+    }
+
+    private enum Source {
+        CLIENT("client", "screen.neostructuremapper.import.source.client"),
+        SERVER("server", "screen.neostructuremapper.import.source.server");
+
+        private final String id;
+        private final String translationKey;
+
+        Source(String id, String translationKey) {
+            this.id = id;
+            this.translationKey = translationKey;
+        }
     }
 }

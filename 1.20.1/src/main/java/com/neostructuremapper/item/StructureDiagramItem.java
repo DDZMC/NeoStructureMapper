@@ -75,10 +75,10 @@ public final class StructureDiagramItem extends Item {
     }
 
     private static void openImport(ServerPlayer player) {
-        if (!NSMServerConfig.canReadServerEssFiles(player)) {
-            player.displayClientMessage(Component.translatable("message.neostructuremapper.server_ess_import_disabled"), true);
+        if (!NSMServerConfig.isEssImportEnabled()) {
+            player.displayClientMessage(Component.translatable("message.neostructuremapper.ess_import_disabled"), true);
             return;
         }
-        ModNetworking.sendToPlayer(player, OpenImportPayload.fromFiles());
+        ModNetworking.sendToPlayer(player, OpenImportPayload.fromFiles(NSMServerConfig.canReadServerEssFiles(player)));
     }
 }

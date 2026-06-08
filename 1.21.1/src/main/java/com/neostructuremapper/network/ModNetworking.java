@@ -14,7 +14,7 @@ public final class ModNetworking {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToClient(SyncSelectionsPayload.TYPE, SyncSelectionsPayload.STREAM_CODEC, ClientPayloadBridge::handleSync);
         registrar.playToClient(OpenDiagramPayload.TYPE, OpenDiagramPayload.STREAM_CODEC, ClientPayloadBridge::handleOpenDiagram);
         registrar.playToClient(OpenImportPayload.TYPE, OpenImportPayload.STREAM_CODEC, ClientPayloadBridge::handleOpenImport);
